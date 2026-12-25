@@ -19,6 +19,7 @@ A gradio demo for Qwen3 TTS models.
 
 import argparse
 import os
+
 import tempfile
 from dataclasses import asdict
 from typing import Any, Dict, List, Optional, Tuple
@@ -28,6 +29,7 @@ import numpy as np
 import torch
 
 from .. import Qwen3TTSModel, VoiceClonePromptItem
+from ..text_utils import split_text_into_sentences
 
 
 def _title_case_display(s: str) -> str:
@@ -68,7 +70,7 @@ def build_parser() -> argparse.ArgumentParser:
             "  qwen-tts-demo Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice\n"
             "  qwen-tts-demo Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign --port 8000 --ip 127.0.0.01\n"
             "  qwen-tts-demo Qwen/Qwen3-TTS-12Hz-1.7B-Base --device cuda:0\n"
-            "  qwen-tts-demo Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice --dtype bfloat16 --no-flash-attn\n"
+            "  qwen-tts-demo Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice --dtype auto --attention auto\n"
         ),
         formatter_class=argparse.RawTextHelpFormatter,
         add_help=True,
@@ -96,16 +98,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--dtype",
-        default="bfloat16",
-        choices=["bfloat16", "bf16", "float16", "fp16", "float32", "fp32"],
-        help="Torch dtype for loading the model (default: bfloat16).",
+        default="auto",
+        choices=["auto", "bfloat16", "bf16", "float16", "fp16", "float32", "fp32"],
+        help="Torch dtype for loading the model (default: hardware-aware auto).",
     )
     parser.add_argument(
-        "--flash-attn/--no-flash-attn",
-        dest="flash_attn",
-        default=True,
-        action=argparse.BooleanOptionalAction,
-        help="Enable FlashAttention-2 (default: enabled).",
+        "--attention",
+        default="auto",
+        choices=["auto", "sdpa", "eager", "flash_attention_2"],
+        help="Attention backend (default: hardware-aware auto).",
     )
 
     # Gradio server args
@@ -243,6 +244,8 @@ def _wav_to_gradio_audio(wav: np.ndarray, sr: int) -> Tuple[int, np.ndarray]:
     return sr, wav
 
 
+
+
 def _detect_model_kind(ckpt: str, tts: Qwen3TTSModel) -> str:
     mt = getattr(tts.model, "tts_model_type", None)
     if mt in ("custom_voice", "voice_design", "base"):
@@ -314,7 +317,7 @@ def build_demo(tts: Qwen3TTSModel, ckpt: str, gen_kwargs_default: Dict[str, Any]
                     audio_out = gr.Audio(label="Output Audio (合成结果)", type="numpy")
                     err = gr.Textbox(label="Status (状态)", lines=2)
 
-            def run_instruct(text: str, lang_disp: str, spk_disp: str, instruct: str):
+            def run_instruct(text: str, lang_disp: str, spk_disp: str, instruct: str, progress=gr.Progress()):
                 try:
                     if not text or not text.strip():
                         return None, "Text is required (必须填写文本)."
@@ -323,14 +326,22 @@ def build_demo(tts: Qwen3TTSModel, ckpt: str, gen_kwargs_default: Dict[str, Any]
                     language = lang_map.get(lang_disp, "Auto")
                     speaker = spk_map.get(spk_disp, spk_disp)
                     kwargs = _gen_common_kwargs()
-                    wavs, sr = tts.generate_custom_voice(
-                        text=text.strip(),
-                        language=language,
-                        speaker=speaker,
-                        instruct=(instruct or "").strip() or None,
-                        **kwargs,
-                    )
-                    return _wav_to_gradio_audio(wavs[0], sr), "Finished. (生成完成)"
+
+                    texts = split_text_into_sentences(text.strip())
+                    all_wavs = []
+                    for i, seg in enumerate(texts):
+                        progress((i + 1) / len(texts), f"Generating {i+1}/{len(texts)}")
+                        wavs, sr = tts.generate_custom_voice(
+                            text=seg,
+                            language=language,
+                            speaker=speaker,
+                            instruct=(instruct or "").strip() or None,
+                            **kwargs,
+                        )
+                        all_wavs.append(wavs[0])
+
+                    combined = np.concatenate(all_wavs).astype(np.float32)
+                    return _wav_to_gradio_audio(combined, sr), f"Finished. {len(texts)} segment(s) (生成完成)"
                 except Exception as e:
                     return None, f"{type(e).__name__}: {e}"
 
@@ -361,7 +372,7 @@ def build_demo(tts: Qwen3TTSModel, ckpt: str, gen_kwargs_default: Dict[str, Any]
                     audio_out = gr.Audio(label="Output Audio (合成结果)", type="numpy")
                     err = gr.Textbox(label="Status (状态)", lines=2)
 
-            def run_voice_design(text: str, lang_disp: str, design: str):
+            def run_voice_design(text: str, lang_disp: str, design: str, progress=gr.Progress()):
                 try:
                     if not text or not text.strip():
                         return None, "Text is required (必须填写文本)."
@@ -369,13 +380,21 @@ def build_demo(tts: Qwen3TTSModel, ckpt: str, gen_kwargs_default: Dict[str, Any]
                         return None, "Voice design instruction is required (必须填写音色描述)."
                     language = lang_map.get(lang_disp, "Auto")
                     kwargs = _gen_common_kwargs()
-                    wavs, sr = tts.generate_voice_design(
-                        text=text.strip(),
-                        language=language,
-                        instruct=design.strip(),
-                        **kwargs,
-                    )
-                    return _wav_to_gradio_audio(wavs[0], sr), "Finished. (生成完成)"
+
+                    texts = split_text_into_sentences(text.strip())
+                    all_wavs = []
+                    for i, seg in enumerate(texts):
+                        progress((i + 1) / len(texts), f"Generating {i+1}/{len(texts)}")
+                        wavs, sr = tts.generate_voice_design(
+                            text=seg,
+                            language=language,
+                            instruct=design.strip(),
+                            **kwargs,
+                        )
+                        all_wavs.append(wavs[0])
+
+                    combined = np.concatenate(all_wavs).astype(np.float32)
+                    return _wav_to_gradio_audio(combined, sr), f"Finished. {len(texts)} segment(s) (生成完成)"
                 except Exception as e:
                     return None, f"{type(e).__name__}: {e}"
 
@@ -417,7 +436,7 @@ def build_demo(tts: Qwen3TTSModel, ckpt: str, gen_kwargs_default: Dict[str, Any]
                             audio_out = gr.Audio(label="Output Audio (合成结果)", type="numpy")
                             err = gr.Textbox(label="Status (状态)", lines=2)
 
-                    def run_voice_clone(ref_aud, ref_txt: str, use_xvec: bool, text: str, lang_disp: str):
+                    def run_voice_clone(ref_aud, ref_txt: str, use_xvec: bool, text: str, lang_disp: str, progress=gr.Progress()):
                         try:
                             if not text or not text.strip():
                                 return None, "Target text is required (必须填写待合成文本)."
@@ -431,15 +450,24 @@ def build_demo(tts: Qwen3TTSModel, ckpt: str, gen_kwargs_default: Dict[str, Any]
                                 )
                             language = lang_map.get(lang_disp, "Auto")
                             kwargs = _gen_common_kwargs()
-                            wavs, sr = tts.generate_voice_clone(
-                                text=text.strip(),
-                                language=language,
-                                ref_audio=at,
-                                ref_text=(ref_txt.strip() if ref_txt else None),
-                                x_vector_only_mode=bool(use_xvec),
-                                **kwargs,
-                            )
-                            return _wav_to_gradio_audio(wavs[0], sr), "Finished. (生成完成)"
+
+                            texts = split_text_into_sentences(text.strip())
+                            total = len(texts)
+                            all_wavs = []
+                            for i, seg in enumerate(texts):
+                                progress((i + 1) / total, f"Generating {i+1}/{total}")
+                                wavs, sr = tts.generate_voice_clone(
+                                    text=seg,
+                                    language=language,
+                                    ref_audio=at,
+                                    ref_text=(ref_txt.strip() if ref_txt else None),
+                                    x_vector_only_mode=bool(use_xvec),
+                                    **kwargs,
+                                )
+                                all_wavs.append(wavs[0])
+
+                            combined = np.concatenate(all_wavs).astype(np.float32)
+                            return _wav_to_gradio_audio(combined, sr), f"Finished. {total} segment(s) (生成完成)"
                         except Exception as e:
                             return None, f"{type(e).__name__}: {e}"
 
@@ -523,7 +551,7 @@ Upload a previously saved voice file, then synthesize new text.
                         except Exception as e:
                             return None, f"{type(e).__name__}: {e}"
 
-                    def load_prompt_and_gen(file_obj, text: str, lang_disp: str):
+                    def load_prompt_and_gen(file_obj, text: str, lang_disp: str, progress=gr.Progress()):
                         try:
                             if file_obj is None:
                                 return None, "Voice file is required (必须上传音色文件)."
@@ -564,13 +592,22 @@ Upload a previously saved voice file, then synthesize new text.
 
                             language = lang_map.get(lang_disp, "Auto")
                             kwargs = _gen_common_kwargs()
-                            wavs, sr = tts.generate_voice_clone(
-                                text=text.strip(),
-                                language=language,
-                                voice_clone_prompt=items,
-                                **kwargs,
-                            )
-                            return _wav_to_gradio_audio(wavs[0], sr), "Finished. (生成完成)"
+
+                            texts = split_text_into_sentences(text.strip())
+                            total = len(texts)
+                            all_wavs = []
+                            for i, seg in enumerate(texts):
+                                progress((i + 1) / total, f"Generating {i+1}/{total}")
+                                wavs, sr = tts.generate_voice_clone(
+                                    text=seg,
+                                    language=language,
+                                    voice_clone_prompt=items,
+                                    **kwargs,
+                                )
+                                all_wavs.append(wavs[0])
+
+                            combined = np.concatenate(all_wavs).astype(np.float32)
+                            return _wav_to_gradio_audio(combined, sr), f"Finished. {total} segment(s) (生成完成)"
                         except Exception as e:
                             return None, (
                                 f"Failed to read or use voice file. Check file format/content.\n"
@@ -602,14 +639,15 @@ def main(argv=None) -> int:
 
     ckpt = _resolve_checkpoint(args)
 
-    dtype = _dtype_from_str(args.dtype)
-    attn_impl = "flash_attention_2" if args.flash_attn else None
+    from ..runtime import resolve_runtime_options
+
+    runtime = resolve_runtime_options(args.device, args.dtype, args.attention)
 
     tts = Qwen3TTSModel.from_pretrained(
         ckpt,
         device_map=args.device,
-        dtype=dtype,
-        attn_implementation=attn_impl,
+        dtype=runtime.dtype,
+        attn_implementation=runtime.attention,
     )
 
     gen_kwargs_default = _collect_gen_kwargs(args)

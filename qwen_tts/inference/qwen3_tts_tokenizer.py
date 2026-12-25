@@ -15,6 +15,7 @@
 # limitations under the License.
 import base64
 import io
+import urllib.error
 import urllib.request
 from typing import List, Optional, Tuple, Union
 from urllib.parse import urlparse
@@ -138,8 +139,13 @@ class Qwen3TTSTokenizer:
                 1-D float32 waveform at target_sr.
         """
         if self._is_url(x):
-            with urllib.request.urlopen(x) as resp:
-                audio_bytes = resp.read()
+            try:
+                with urllib.request.urlopen(x, timeout=10) as resp:
+                    audio_bytes = resp.read()
+            except urllib.error.HTTPError as e:
+                raise ValueError(f"下载音频 URL 失败（HTTP {e.code}）: {x[:80]!r}") from e
+            except OSError as e:
+                raise ValueError(f"下载音频 URL 失败（超时或网络不可用）: {x[:80]!r}") from e
             with io.BytesIO(audio_bytes) as f:
                 audio, sr = sf.read(f, dtype="float32", always_2d=False)
         elif self._is_probably_base64(x):

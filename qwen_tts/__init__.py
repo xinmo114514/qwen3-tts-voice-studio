@@ -18,7 +18,40 @@
 qwen_tts: Qwen-TTS package.
 """
 
-from .inference.qwen3_tts_model import Qwen3TTSModel, VoiceClonePromptItem
-from .inference.qwen3_tts_tokenizer import Qwen3TTSTokenizer
+import importlib
+from typing import Any
 
-__all__ = ["__version__"]
+try:
+    from importlib.metadata import version as _pkg_version
+
+    __version__ = _pkg_version("qwen-tts")
+except Exception:  # pragma: no cover - running from source without install
+    __version__ = "0.2.0"
+
+_LAZY_EXPORTS = {
+    "Qwen3TTSModel": (".inference.qwen3_tts_model", "Qwen3TTSModel"),
+    "VoiceClonePromptItem": (".inference.qwen3_tts_model", "VoiceClonePromptItem"),
+    "Qwen3TTSTokenizer": (".inference.qwen3_tts_tokenizer", "Qwen3TTSTokenizer"),
+}
+
+
+def __getattr__(name: str) -> Any:
+    if name in _LAZY_EXPORTS:
+        mod_name, attr_name = _LAZY_EXPORTS[name]
+        mod = importlib.import_module(mod_name, __name__)
+        val = getattr(mod, attr_name)
+        globals()[name] = val
+        return val
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__():
+    return list(__all__)
+
+
+__all__ = [
+    "__version__",
+    "Qwen3TTSModel",
+    "VoiceClonePromptItem",
+    "Qwen3TTSTokenizer",
+]

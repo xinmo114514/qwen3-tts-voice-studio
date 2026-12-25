@@ -1,1361 +1,586 @@
-# Qwen3-TTS
+<div align="center">
 
-<br>
+# Qwen3-TTS Voice Studio
 
-<p align="center">
-    <img src="https://qianwen-res.oss-cn-beijing.aliyuncs.com/Qwen3-TTS-Repo/qwen3_tts_logo.png" width="400"/>
-<p>
+**中文优先的本地声音克隆与长文语音创作台**
 
-<p align="center">
-&nbsp&nbsp🤗 <a href="https://huggingface.co/collections/Qwen/qwen3-tts">Hugging Face</a>&nbsp&nbsp | &nbsp&nbsp🤖 <a href="https://modelscope.cn/collections/Qwen/Qwen3-TTS">ModelScope</a>&nbsp&nbsp | &nbsp&nbsp📑 <a href="https://qwen.ai/blog?id=qwen3tts-0115">Blog</a>&nbsp&nbsp | &nbsp&nbsp📑 <a href="https://arxiv.org/abs/2601.15621">Paper</a>&nbsp&nbsp
-<br>
-🖥️ <a href="https://huggingface.co/spaces/Qwen/Qwen3-TTS">Hugging Face Demo</a>&nbsp&nbsp | &nbsp&nbsp 🖥️ <a href="https://modelscope.cn/studios/Qwen/Qwen3-TTS">ModelScope Demo</a>&nbsp&nbsp | &nbsp&nbsp💬 <a href="https://github.com/QwenLM/Qwen/blob/main/assets/wechat.png">WeChat (微信)</a>&nbsp&nbsp | &nbsp&nbsp🫨 <a href="https://discord.gg/CV4E9rpNSD">Discord</a>&nbsp&nbsp | &nbsp&nbsp📑 <a href="https://help.aliyun.com/zh/model-studio/qwen-tts-realtime">API</a>
+用一段参考音频和一份文稿，在本地完成可中断、可续接、可逐段修复的语音合成。
 
-</p>
+[![License](https://img.shields.io/badge/License-Apache--2.0%20%2B%200BSD-2563eb?style=flat-square)](LICENSING.md)
+[![Python](https://img.shields.io/badge/Python-3.9%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
+[![Gradio](https://img.shields.io/badge/Gradio-5.50-FF7C00?style=flat-square&logo=gradio&logoColor=white)](https://www.gradio.app/)
+[![PyTorch](https://img.shields.io/badge/PyTorch-2.6%20tested-EE4C2C?style=flat-square&logo=pytorch&logoColor=white)](https://pytorch.org/)
+[![Upstream](https://img.shields.io/badge/Upstream-QwenLM%2FQwen3--TTS-6b7280?style=flat-square)](https://github.com/QwenLM/Qwen3-TTS)
 
-We release **Qwen3-TTS**, a series of powerful speech generation capabilities developed by Qwen, offering comprehensive support for voice clone, voice design, ultra-high-quality human-like speech generation, and natural language-based voice control. It provides developers and users with the most extensive set of speech generation features available.
+[界面预览](#screenshots--界面预览) · [核心功能](#features--核心功能) · [快速开始](#quick-start--快速开始) · [使用教程](#usage--使用教程) · [技术架构](#architecture--技术架构) · [许可证](#license--许可证)
 
+</div>
 
-## News
-* 2026.1.22: 🎉🎉🎉 We have released [Qwen3-TTS](https://huggingface.co/collections/Qwen/qwen3-tts) series (0.6B/1.7B) based on Qwen3-TTS-Tokenizer-12Hz. Please check our [blog](https://qwen.ai/blog?id=qwen3tts-0115)!
+> **English overview:** Qwen3-TTS Voice Studio is a Chinese-first, local Gradio studio built on [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS). It focuses on long-form voice cloning that can survive interruptions: each segment is persisted, synthesis runs in an isolated worker process, completed jobs can be resumed, and individual segments can be inspected or regenerated. The repository also keeps the upstream Python library and fine-tuning code.
 
-## Contents <!-- omit in toc -->
+---
 
-- [Overview](#overview)
-  - [Introduction](#introduction)
-  - [Model Architecture](#model-architecture)
-  - [Released Models Description and Download](#released-models-description-and-download)
-- [Quickstart](#quickstart)
-  - [Environment Setup](#environment-setup)
-  - [Python Package Usage](#python-package-usage)
-    - [Custom Voice Generation](#custom-voice-generate)
-    - [Voice Design](#voice-design)
-    - [Voice Clone](#voice-clone)
-    - [Voice Design then Clone](#voice-design-then-clone)
-    - [Tokenizer Encode and Decode](#tokenizer-encode-and-decode)
-  - [Launch Local Web UI Demo](#launch-local-web-ui-demo)
-  - [DashScope API Usage](#dashscope-api-usage)
-- [vLLM Usage](#vllm-usage)
-- [Fine Tuning](#fine-tuning)
-- [Evaluation](#evaluation)
-- [Citation](#citation)
+## Screenshots · 界面预览
 
-## Overview
-### Introduction
+以下截图来自本项目实际运行的中文 WebUI。演示使用一段由本地语音合成工具生成的虚拟参考音频，不包含真实人物录音或个人任务数据。
 
-<p align="center">
-    <img src="https://qianwen-res.oss-cn-beijing.aliyuncs.com/Qwen3-TTS-Repo/qwen3_tts_introduction.png" width="90%"/>
-<p>
+### Main Workspace · 克隆并合成
 
-Qwen3-TTS covers 10 major languages (Chinese, English, Japanese, Korean, German, French, Russian, Portuguese, Spanish, and Italian) as well as multiple dialectal voice profiles to meet global application needs. In addition, the models feature strong contextual understanding, enabling adaptive control of tone, speaking rate, and emotional expression based on instructions and text semantics, and they show markedly improved robustness to noisy input text. Key features:
+上传参考音频、填写对应文本，再输入待合成文稿。中文界面默认开启智能分段和数字规范朗读，长文本会按段保存。
 
-* **Powerful Speech Representation**: Powered by the self-developed Qwen3-TTS-Tokenizer-12Hz, it achieves efficient acoustic compression and high-dimensional semantic modeling of speech signals. It fully preserves paralinguistic information and acoustic environmental features, enabling high-speed, high-fidelity speech reconstruction through a lightweight non-DiT architecture.
-* **Universal End-to-End Architecture**: Utilizing a discrete multi-codebook LM architecture, it realizes full-information end-to-end speech modeling. This completely bypasses the information bottlenecks and cascading errors inherent in traditional LM+DiT schemes, significantly enhancing the model’s versatility, generation efficiency, and performance ceiling.
-* **Extreme Low-Latency Streaming Generation**: Based on the innovative Dual-Track hybrid streaming generation architecture, a single model supports both streaming and non-streaming generation. It can output the first audio packet immediately after a single character is input, with end-to-end synthesis latency as low as 97ms, meeting the rigorous demands of real-time interactive scenarios.
-* **Intelligent Text Understanding and Voice Control**: Supports speech generation driven by natural language instructions, allowing for flexible control over multi-dimensional acoustic attributes such as timbre, emotion, and prosody. By deeply integrating text semantic understanding, the model adaptively adjusts tone, rhythm, and emotional expression, achieving lifelike “what you imagine is what you hear” output.
+![主工作台：参考音频、合成文本与任务管理](docs/images/workspace.png)
 
+### Results · 合成结果
 
-### Model Architecture
+任务完成后，试听与下载区域会显示成品音频；任务状态区同步显示进度和结果摘要。
 
-<p align="center">
-    <img src="https://qianwen-res.oss-cn-beijing.aliyuncs.com/Qwen3-TTS-Repo/overview.png" width="80%"/>
-<p>
+![合成完成后的试听区域与任务状态](docs/images/result.png)
 
-### Released Models Description and Download
+### Task Management · 分段试听与重生成
 
-Below is an introduction and download information for the Qwen3-TTS models that have already been released. Other models mentioned in the technical report will be released in the near future. Please select and download the model that fits your needs.
+历史任务按段保存。选择任务后可以查看每个片段的送模文本、生成步数、结束标记和分段音频，并只重生成选中的片段。
 
-| Tokenizer Name                      | Description |
-|---------------------------------|-------------|
-| Qwen3-TTS-Tokenizer-12Hz        | The Qwen3-TTS-Tokenizer-12Hz model which can encode the input speech into codes and decode them back into speech. |
+![任务管理：历史任务与分段试听重生成](docs/images/task-management.png)
 
+### Voice Library · 保存与加载音色
 
-| Model | Features | Language Support | Streaming | Instruction Control |
-|---|---|---|---|---|
-| Qwen3-TTS-12Hz-1.7B-VoiceDesign | Performs voice design based on user-provided descriptions. | Chinese, English, Japanese, Korean, German, French, Russian, Portuguese, Spanish, Italian | ✅ | ✅ |
-| Qwen3-TTS-12Hz-1.7B-CustomVoice | Provides style control over target timbres via user instructions; supports 9 premium timbres covering various combinations of gender, age, language, and dialect. | Chinese, English, Japanese, Korean, German, French, Russian, Portuguese, Spanish, Italian | ✅ | ✅ |
-| Qwen3-TTS-12Hz-1.7B-Base | Base model capable of 3-second rapid voice clone from user audio input; can be used for fine-tuning (FT) other models. | Chinese, English, Japanese, Korean, German, French, Russian, Portuguese, Spanish, Italian | ✅ |  |
-| Qwen3-TTS-12Hz-0.6B-CustomVoice | Supports 9 premium timbres covering various combinations of gender, age, language, and dialect. | Chinese, English, Japanese, Korean, German, French, Russian, Portuguese, Spanish, Italian | ✅ |  |
-| Qwen3-TTS-12Hz-0.6B-Base | Base model capable of 3-second rapid voice clone from user audio input; can be used for fine-tuning (FT) other models. | Chinese, English, Japanese, Korean, German, French, Russian, Portuguese, Spanish, Italian | ✅ |  |
+将参考音频和文本编码为可复用的 `.pt` 音色文件，下次直接加载后合成新文稿。
 
-During model loading in the qwen-tts package or vLLM, model weights will be automatically downloaded based on the model name. However, if your runtime environment is not conducive to downloading weights during execution, you can refer to the following commands to manually download the model weights to a local directory:
+![音色库：保存与加载音色文件](docs/images/voice-library.png)
 
-```bash
-# Download through ModelScope (recommended for users in Mainland China)
-pip install -U modelscope
-modelscope download --model Qwen/Qwen3-TTS-Tokenizer-12Hz  --local_dir ./Qwen3-TTS-Tokenizer-12Hz 
-modelscope download --model Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice --local_dir ./Qwen3-TTS-12Hz-1.7B-CustomVoice
-modelscope download --model Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign --local_dir ./Qwen3-TTS-12Hz-1.7B-VoiceDesign
-modelscope download --model Qwen/Qwen3-TTS-12Hz-1.7B-Base --local_dir ./Qwen3-TTS-12Hz-1.7B-Base
-modelscope download --model Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice --local_dir ./Qwen3-TTS-12Hz-0.6B-CustomVoice
-modelscope download --model Qwen/Qwen3-TTS-12Hz-0.6B-Base --local_dir ./Qwen3-TTS-12Hz-0.6B-Base
+---
 
-# Download through Hugging Face
-pip install -U "huggingface_hub[cli]"
-huggingface-cli download Qwen/Qwen3-TTS-Tokenizer-12Hz --local-dir ./Qwen3-TTS-Tokenizer-12Hz
-huggingface-cli download Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice --local-dir ./Qwen3-TTS-12Hz-1.7B-CustomVoice
-huggingface-cli download Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign --local-dir ./Qwen3-TTS-12Hz-1.7B-VoiceDesign
-huggingface-cli download Qwen/Qwen3-TTS-12Hz-1.7B-Base --local-dir ./Qwen3-TTS-12Hz-1.7B-Base
-huggingface-cli download Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice --local-dir ./Qwen3-TTS-12Hz-0.6B-CustomVoice
-huggingface-cli download Qwen/Qwen3-TTS-12Hz-0.6B-Base --local-dir ./Qwen3-TTS-12Hz-0.6B-Base
-```
+## Introduction · 项目介绍
 
+### 它解决什么问题
 
-## Quickstart
+Qwen3-TTS 提供了高质量的声音克隆能力，但把模型变成日常可用的长文配音工具，还会遇到几类工程问题：
 
-### Environment Setup
+- 长文合成耗时较长，浏览器刷新、进程退出或单段卡死不应该让整篇工作归零。
+- 中文数字、日期、百分比在语音里的读法经常不符合上下文。
+- 长文中的个别片段可能静音、截断或生成异常，整篇重来代价很高。
+- 用户需要看到任务进行到哪一段，并能停止、续接、导出或只修复失败片段。
+- 本地部署时，参考音频和文稿属于私人数据，不应默认上传到第三方服务。
 
-The easiest way to quickly use Qwen3-TTS is to install the `qwen-tts` Python package from PyPI. This will pull in the required runtime dependencies and allow you to load any released Qwen3-TTS model. We recommend using a **fresh, isolated environment** to avoid dependency conflicts with existing packages. You can create a clean Python 3.12 environment like this:
+### 为什么开发这个项目
 
-```bash
-conda create -n qwen3-tts python=3.12 -y
-conda activate qwen3-tts
-```
+本项目最初用于本地中文配音生产：希望保留 Qwen3-TTS 的声音克隆质量，同时把“长文、可恢复、可检查、可修复”做成默认工作流，而不是依赖临时脚本。于是我们在上游代码之上增加了中文 Gradio 工作台、独立推理子进程、任务清单与分段落盘、中文数字规范化、质量检查、音量均衡和分段修复工具。
 
-then run:
+### 设计思路
 
-```bash
-pip install -U qwen-tts
-```
+- **先保存，再继续。** 每个片段单独写入 WAV，任务状态写入 `task.json`；重新启动后可以只处理未完成片段。
+- **推理进程隔离。** WebUI 父进程只负责调度与展示，模型加载和生成放在独立 worker 中；worker 异常时可以重启并继续任务。
+- **顺序交付不被打乱。** 实验性的双段并行只改变生成调度，合并、播放和导出仍按原稿顺序。
+- **保守的质量处理。** 自动检查只基于波形、结束标记和生成状态做有限判断，不把“检测到结束标记”冒充逐字准确率。
+- **修复不破坏成品。** 片段重生成先在旁边生成新版本，新分段和合并成品都写好后才替换旧版本。
+- **本地优先。** 默认只监听 `127.0.0.1`；任务、参考音频记忆和音色文件都保存在本机目录。
 
-If you want to develop or modify the code locally, install from source in editable mode.
+### 适用场景
 
-```bash
-git clone https://github.com/QwenLM/Qwen3-TTS.git
-cd Qwen3-TTS
-pip install -e .
-```
+- 小说、文章、课程稿的中文长文配音
+- 视频解说、播客或内部原型的快速试听
+- 需要保留参考音色并反复制作多篇内容的本地工作流
+- 研究中文 TTS 分段、数字读法和长文稳定性的实验
 
-Additionally, we recommend using FlashAttention 2 to reduce GPU memory usage.
+### 主要优势
 
-```bash
-pip install -U flash-attn --no-build-isolation
-```
+- 中文界面，默认面向普通话长文工作流
+- 参考音频、文稿和成品都在本地处理
+- 任务可停止、可续接、可导出，已完成片段不重复生成
+- 支持逐段试听和单段修复，不必整篇重跑
+- 保留上游 Python 库与微调代码，便于继续二次开发
 
-If your machine has less than 96GB of RAM and lots of CPU cores, run:
+---
 
-```bash
-MAX_JOBS=4 pip install -U flash-attn --no-build-isolation
-```
+## Features · 核心功能
 
-Also, you should have hardware that is compatible with FlashAttention 2. Read more about it in the official documentation of the [FlashAttention repository](https://github.com/Dao-AILab/flash-attention). FlashAttention 2 can only be used when a model is loaded in `torch.float16` or `torch.bfloat16`.
-
-
-### Python Package Usage
-
-After installation, you can import `Qwen3TTSModel` to run custom voice TTS, voice design, and voice clone. The model weights can be specified either as a Hugging Face model id (recommended) or as a local directory path you downloaded. For all the `generate_*` functions below, besides the parameters shown and explicitly documented, you can also pass generation kwargs supported by Hugging Face Transformers `model.generate`, e.g., `max_new_tokens`, `top_p`, etc.
-
-#### Custom Voice Generate
-
-For custom voice models (`Qwen3-TTS-12Hz-1.7B/0.6B-CustomVoice`), you just need to call `generate_custom_voice`, passing a single string or a batch list, along with `language`, `speaker`, and optional `instruct`. You can also call `model.get_supported_speakers()` and `model.get_supported_languages()` to see which speakers and languages the current model supports.
-
-```python
-import torch
-import soundfile as sf
-from qwen_tts import Qwen3TTSModel
-
-model = Qwen3TTSModel.from_pretrained(
-    "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
-    device_map="cuda:0",
-    dtype=torch.bfloat16,
-    attn_implementation="flash_attention_2",
-)
-
-# single inference
-wavs, sr = model.generate_custom_voice(
-    text="其实我真的有发现，我是一个特别善于观察别人情绪的人。",
-    language="Chinese", # Pass `Auto` (or omit) for auto language adaptive; if the target language is known, set it explicitly.
-    speaker="Vivian",
-    instruct="用特别愤怒的语气说", # Omit if not needed.
-)
-sf.write("output_custom_voice.wav", wavs[0], sr)
-
-# batch inference
-wavs, sr = model.generate_custom_voice(
-    text=[
-        "其实我真的有发现，我是一个特别善于观察别人情绪的人。", 
-        "She said she would be here by noon."
-    ],
-    language=["Chinese", "English"],
-    speaker=["Vivian", "Ryan"],
-    instruct=["", "Very happy."]
-)
-sf.write("output_custom_voice_1.wav", wavs[0], sr)
-sf.write("output_custom_voice_2.wav", wavs[1], sr)
-```
-
-For `Qwen3-TTS-12Hz-1.7B/0.6B-CustomVoice` models, the supported speaker list and speaker descriptions are provided below. We recommend using each speaker’s native language for the best quality. Of course, each speaker can speak any language supported by the model.
-
-| Speaker | Voice Description  |  Native language |
+| 功能 | 说明 | 使用位置 |
 | --- | --- | --- |
-| Vivian | Bright, slightly edgy young female voice. | Chinese |
-| Serena | Warm, gentle young female voice. | Chinese |
-| Uncle_Fu | Seasoned male voice with a low, mellow timbre. | Chinese |
-| Dylan | Youthful Beijing male voice with a clear, natural timbre. | Chinese (Beijing Dialect) |
-| Eric | Lively Chengdu male voice with a slightly husky brightness. | Chinese (Sichuan Dialect) |
-| Ryan | Dynamic male voice with strong rhythmic drive. | English |
-| Aiden | Sunny American male voice with a clear midrange. | English |
-| Ono_Anna | Playful Japanese female voice with a light, nimble timbre. | Japanese |
-| Sohee | Warm Korean female voice with rich emotion. | Korean |
+| 声音克隆工作台 | 上传或录制参考音频，填写参考文本；支持“仅用说话人向量”模式，适合没有逐字稿的参考音频 | 「克隆并合成」标签页 |
+| 智能分段与数字规范朗读 | 按句子切分长文本，换行作为硬边界；规范中文年份、日期、百分比和明确数量，保留型号、编号和裸数字 | 「合成内容」区域 |
+| 可恢复任务 | 每段独立落盘，支持停止、继续、导出已完成音频和删除任务；超时、卡死或异常退出后可续接 | 「任务管理」区域 |
+| 独立推理进程 | 模型加载、编码和生成在子进程中执行；父进程监控心跳，异常时重建 worker | 自动启用，无需额外配置 |
+| 分段试听与重生成 | 查看送模文本、生成步数、结束标记、分段音频；可只重生成选中片段，并可选择按更短的句子重生成 | 「分段试听与重生成」区域 |
+| 音色库 | 将参考音频编码成 `.pt` 音色文件，之后加载即可合成新文本 | 「保存 / 加载音色」标签页 |
+| 合成质量检查 | 检查空音频、非有限值、异常时长、静音和 token 上限截断；失败片段按策略重试一次 | 合成过程中自动执行 |
+| 音量均衡 | 可选的轻量 RMS 均衡：目标 −21 dBFS、单段增益 ±6 dB、峰值限制 −1 dBFS；不做动态压缩或语速拉伸 | 「合成参数」→「音量均衡」 |
+| 长文生成模式 | 默认逐段稳定；可选实验性的“相近短段双并行”和“长段按句双并行” | 「合成参数」→「长文生成模式」 |
+| 参考音频记忆 | 可选记住上次参考音频与文本，刷新页面或重启后恢复；默认关闭 | 「参考声音」区域 |
+| 模型与运行时选项 | 支持 Base 声音克隆，以及 CustomVoice、VoiceDesign 对应的中文界面；可配置设备、精度、注意力后端、批大小、预热、监听地址和端口 | 启动参数 / 环境变量 |
+| 本地验证工具 | 生成长文速度 A/B 报告和中文朗读质量对照 WAV，便于人工试听，不修改旧任务 | `tools/` 目录 |
 
-#### Voice Design
+> **范围说明：** 本仓库的完整任务持久化、续接和分段修复流程主要针对 `Qwen3-TTS-12Hz-0.6B-Base` 验证。CustomVoice 和 VoiceDesign 复用同一中文界面框架，但未在本文档的验证环境中逐一进行真实模型听检。更大的 1.7B 模型请根据自己的显存和延迟要求自行评估。
 
-For the voice design model (`Qwen3-TTS-12Hz-1.7B-VoiceDesign`), you can use `generate_voice_design` to provide the target text and a natural-language `instruct` description.
+### 质量检查不是逐字校验
 
-```python
-import torch
-import soundfile as sf
-from qwen_tts import Qwen3TTSModel
+自动质检能发现明显无效的音频和部分截断风险，但无法可靠判断多音字、漏词、重复或句尾语义是否完全正确。`manual_review: pending` 只表示文件已生成，不代表已经完成人工听检。正式发布前仍建议逐句试听。
 
-model = Qwen3TTSModel.from_pretrained(
-    "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
-    device_map="cuda:0",
-    dtype=torch.bfloat16,
-    attn_implementation="flash_attention_2",
-)
+---
 
-# single inference
-wavs, sr = model.generate_voice_design(
-    text="哥哥，你回来啦，人家等了你好久好久了，要抱抱！",
-    language="Chinese",
-    instruct="体现撒娇稚嫩的萝莉女声，音调偏高且起伏明显，营造出黏人、做作又刻意卖萌的听觉效果。",
-)
-sf.write("output_voice_design.wav", wavs[0], sr)
+## Architecture · 技术架构
 
-# batch inference
-wavs, sr = model.generate_voice_design(
-    text=[
-      "哥哥，你回来啦，人家等了你好久好久了，要抱抱！",
-      "It's in the top drawer... wait, it's empty? No way, that's impossible! I'm sure I put it there!"
-    ],
-    language=["Chinese", "English"],
-    instruct=[
-      "体现撒娇稚嫩的萝莉女声，音调偏高且起伏明显，营造出黏人、做作又刻意卖萌的听觉效果。",
-      "Speak in an incredulous tone, but with a hint of panic beginning to creep into your voice."
-    ]
-)
-sf.write("output_voice_design_1.wav", wavs[0], sr)
-sf.write("output_voice_design_2.wav", wavs[1], sr)
+### 技术栈
+
+| 层级 | 技术 |
+| --- | --- |
+| 语言与包管理 | Python 3.9+（验证环境为 3.12.8），`setuptools`，`pyproject.toml` |
+| 深度学习 | PyTorch 2.6.0+cu124（验证环境），Transformers 4.57.3，Accelerate 1.12.0，torchaudio |
+| Web UI | Gradio 5.50.x，独立 CSS 主题 |
+| 音频处理 | NumPy，librosa，SoundFile，标准库 `wave` |
+| 模型推理 | Qwen3-TTS 模型实现与 tokenizer（来自上游），`onnxruntime`，`einops` |
+| 测试 | pytest，假 worker 用于验证调度、续接、失败恢复与 UI 行为 |
+
+### 模块关系
+
+```mermaid
+flowchart LR
+    U[浏览器] --> UI["Gradio UI<br/>qwen_tts/cli/demo_cn.py"]
+    UI --> M["InferenceManager<br/>qwen_tts/jobs/manager.py"]
+    M <-->|"JSON 行协议<br/>stdin / stdout"| W["隔离推理 worker<br/>qwen_tts/jobs/worker.py"]
+    W --> T["Qwen3TTSModel<br/>qwen_tts/inference"]
+    M --> S["TaskStore<br/>qwen_tts/jobs/store.py"]
+    S --> D[("task.json + segments/*.wav<br/>+ combined.wav")]
+    UI --> R["ReferenceMemoryStore<br/>可选参考音频记忆"]
+    M --> Q["质量检查 / 重试策略"]
+    W --> Q
+    W --> L["音量均衡 / 音频 I/O"]
 ```
 
-#### Voice Clone
+### 主要模块
 
-For the voice clone model (`Qwen3-TTS-12Hz-1.7B/0.6B-Base`), to clone a voice and synthesize new content, you just need to provide a reference audio clip (`ref_audio`) along with its transcript (`ref_text`). `ref_audio` can be a local file path, a URL, a base64 string, or a `(numpy_array, sample_rate)` tuple. If you set `x_vector_only_mode=True`, only the speaker embedding is used so `ref_text` is not required, but cloning quality may be reduced.
+| 模块 | 职责 |
+| --- | --- |
+| `qwen_tts/cli/demo_cn.py` | 中文 Gradio 工作台：界面、参数、任务选择、状态刷新、分段试听与重生成 |
+| `qwen_tts/jobs/manager.py` | 父进程调度：worker 生命周期、任务线程、进度监控、恢复与重试、任务合并 |
+| `qwen_tts/jobs/worker.py` | 子进程推理：加载模型、编码参考音色、逐段/批量合成、上报事件 |
+| `qwen_tts/jobs/store.py` | 任务清单、原子写入、任务目录、分段和成品管理 |
+| `qwen_tts/jobs/protocol.py` | 父子进程消息类型、状态与默认超时 |
+| `qwen_tts/jobs/quality.py` | 波形质量检查、EOS 追踪、生成参数解析 |
+| `qwen_tts/jobs/audio_io.py` | PCM16 WAV 读写、试听转换、拼接等音频工具 |
+| `qwen_tts/jobs/prompt_io.py` | `.pt` 音色文件的保存与加载校验 |
+| `qwen_tts/jobs/longform_speed.py` | 实验性长文调度：相近短段配对、按自然句切分、顺序交付 |
+| `qwen_tts/text_utils.py` | 句子分割、长句强制切分、换行硬边界与合并 |
+| `qwen_tts/text_normalize.py` | 中文年份、日期、百分比和明确数量的读法规范化 |
+| `qwen_tts/loudness.py` | 保守的恒定增益 RMS 均衡 |
+| `qwen_tts/runtime.py` | 根据设备和精度选择 dtype 与注意力后端 |
+| `qwen_tts/cli/reference_memory.py` | 参考音频记忆的本地持久化与完整性校验 |
+| `start_webui.py` | 推荐的启动器：参数解析、环境变量、默认本地监听 |
 
-```python
-import torch
-import soundfile as sf
-from qwen_tts import Qwen3TTSModel
+---
 
-model = Qwen3TTSModel.from_pretrained(
-    "Qwen/Qwen3-TTS-12Hz-1.7B-Base",
-    device_map="cuda:0",
-    dtype=torch.bfloat16,
-    attn_implementation="flash_attention_2",
-)
+## Quick Start · 快速开始
 
-ref_audio = "https://qianwen-res.oss-cn-beijing.aliyuncs.com/Qwen3-TTS-Repo/clone.wav"
-ref_text  = "Okay. Yeah. I resent you. I love you. I respect you. But you know what? You blew it! And thanks to you."
+### 环境要求
 
-wavs, sr = model.generate_voice_clone(
-    text="I am solving the equation: x = [-b ± √(b²-4ac)] / 2a? Nobody can — it's a disaster (◍•͈⌔•͈◍), very sad!",
-    language="English",
-    ref_audio=ref_audio,
-    ref_text=ref_text,
-)
-sf.write("output_voice_clone.wav", wavs[0], sr)
-```
+- **操作系统：** Windows 10/11 已验证；Linux/macOS 可按相同 Python 流程安装。
+- **Python：** 3.10–3.12 推荐，验证环境为 3.12.8；项目元数据要求 3.9+。
+- **GPU：** 推荐 NVIDIA GPU。本文档的验证环境为 RTX 2060 SUPER 8 GB，使用 0.6B Base 模型。
+- **CPU：** 可以运行，但长文合成会明显更慢；建议先用短句验证。
+- **磁盘：** 预留数 GB 用于 Python 依赖和模型缓存；模型权重不包含在本仓库中。
+- **其他：** 首次运行需要联网下载模型，或提前用 Hugging Face / ModelScope 下载到本地目录。`ffmpeg` 建议安装，用于处理非 WAV 上传格式。
 
-If you need to reuse the same reference prompt across multiple generations (to avoid recomputing prompt features), build it once with `create_voice_clone_prompt` and pass it via `voice_clone_prompt`.
-
-```python
-prompt_items = model.create_voice_clone_prompt(
-    ref_audio=ref_audio,
-    ref_text=ref_text,
-    x_vector_only_mode=False,
-)
-wavs, sr = model.generate_voice_clone(
-    text=["Sentence A.", "Sentence B."],
-    language=["English", "English"],
-    voice_clone_prompt=prompt_items,
-)
-sf.write("output_voice_clone_1.wav", wavs[0], sr)
-sf.write("output_voice_clone_2.wav", wavs[1], sr)
-```
-
-For more examples of reusable voice clone prompts, batch cloning, and batch inference, please refer to the [example codes](https://github.com/QwenLM/Qwen3-TTS/blob/main/examples/test_model_12hz_base.py). With those examples and the `generate_voice_clone` function description, you can explore more advanced usage patterns.
-
-#### Voice Design then Clone
-
-If you want a designed voice that you can reuse like a cloned speaker, a practical workflow is: (1) use the **VoiceDesign** model to synthesize a short reference clip that matches your target persona, (2) feed that clip into `create_voice_clone_prompt` to build a reusable prompt, and then (3) call `generate_voice_clone` with `voice_clone_prompt` to generate new content without re-extracting features every time. This is especially useful when you want a consistent character voice across many lines.
-
-```python
-import torch
-import soundfile as sf
-from qwen_tts import Qwen3TTSModel
-
-# create a reference audio in the target style using the VoiceDesign model
-design_model = Qwen3TTSModel.from_pretrained(
-    "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
-    device_map="cuda:0",
-    dtype=torch.bfloat16,
-    attn_implementation="flash_attention_2",
-)
-
-ref_text = "H-hey! You dropped your... uh... calculus notebook? I mean, I think it's yours? Maybe?"
-ref_instruct = "Male, 17 years old, tenor range, gaining confidence - deeper breath support now, though vowels still tighten when nervous"
-ref_wavs, sr = design_model.generate_voice_design(
-    text=ref_text,
-    language="English",
-    instruct=ref_instruct
-)
-sf.write("voice_design_reference.wav", ref_wavs[0], sr)
-
-# build a reusable clone prompt from the voice design reference
-clone_model = Qwen3TTSModel.from_pretrained(
-    "Qwen/Qwen3-TTS-12Hz-1.7B-Base",
-    device_map="cuda:0",
-    dtype=torch.bfloat16,
-    attn_implementation="flash_attention_2",
-)
-
-voice_clone_prompt = clone_model.create_voice_clone_prompt(
-    ref_audio=(ref_wavs[0], sr),   # or "voice_design_reference.wav"
-    ref_text=ref_text,
-)
-
-sentences = [
-    "No problem! I actually... kinda finished those already? If you want to compare answers or something...",
-    "What? No! I mean yes but not like... I just think you're... your titration technique is really precise!",
-]
-
-# reuse it for multiple single calls
-wavs, sr = clone_model.generate_voice_clone(
-    text=sentences[0],
-    language="English",
-    voice_clone_prompt=voice_clone_prompt,
-)
-sf.write("clone_single_1.wav", wavs[0], sr)
-
-wavs, sr = clone_model.generate_voice_clone(
-    text=sentences[1],
-    language="English",
-    voice_clone_prompt=voice_clone_prompt,
-)
-sf.write("clone_single_2.wav", wavs[0], sr)
-
-# or batch generate in one call
-wavs, sr = clone_model.generate_voice_clone(
-    text=sentences,
-    language=["English", "English"],
-    voice_clone_prompt=voice_clone_prompt,
-)
-for i, w in enumerate(wavs):
-    sf.write(f"clone_batch_{i}.wav", w, sr)
-```
-
-#### Tokenizer Encode and Decode
-
-If you only want to encode and decode audio for transport or training and so on, `Qwen3TTSTokenizer` supports encode/decode with paths, URLs, numpy waveforms, and dict/list payloads, for example:
-
-```python
-import soundfile as sf
-from qwen_tts import Qwen3TTSTokenizer
-
-tokenizer = Qwen3TTSTokenizer.from_pretrained(
-    "Qwen/Qwen3-TTS-Tokenizer-12Hz",
-    device_map="cuda:0",
-)
-
-enc = tokenizer.encode("https://qianwen-res.oss-cn-beijing.aliyuncs.com/Qwen3-TTS-Repo/tokenizer_demo_1.wav")
-wavs, sr = tokenizer.decode(enc)
-sf.write("decode_output.wav", wavs[0], sr)
-```
-
-For more tokenizer examples (including different input formats and batch usage), please refer to the [example codes](https://github.com/QwenLM/Qwen3-TTS/blob/main/examples/test_tokenizer_12hz.py). With those examples and the description for `Qwen3TTSTokenizer`, you can explore more advanced usage patterns.
-
-### Launch Local Web UI Demo
-
-To launch the Qwen3-TTS web ui demo, simply install the `qwen-tts` package and run `qwen-tts-demo`. Use the command below for help:
+### 1. 克隆仓库
 
 ```bash
-qwen-tts-demo --help
+git clone https://github.com/xinmo114514/qwen3-tts-voice-studio.git
+cd qwen3-tts-voice-studio
 ```
 
-To launch the demo, you can use the following commands:
+### 2. 创建隔离的 Python 环境
 
 ```bash
-# CustomVoice model
-qwen-tts-demo Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice --ip 0.0.0.0 --port 8000
-# VoiceDesign model
-qwen-tts-demo Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign --ip 0.0.0.0 --port 8000
-# Base model
-qwen-tts-demo Qwen/Qwen3-TTS-12Hz-1.7B-Base --ip 0.0.0.0 --port 8000
+python -m venv .venv
 ```
 
-And then open `http://<your-ip>:8000`, or access it via port forwarding in tools like VS Code.
+Windows PowerShell：
 
-#### Base Model HTTPS Notes
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
 
-To avoid browser microphone permission issues after deploying the server, for Base model deployments, it is recommended/required to run the gradio service over **HTTPS** (especially when accessed remotely or behind modern browsers/gateways). Use `--ssl-certfile` and `--ssl-keyfile` to enable HTTPS. First we need to generate a private key and a self-signed cert (valid for 365 days):
+Linux / macOS：
 
 ```bash
-openssl req -x509 -newkey rsa:2048 \
-  -keyout key.pem -out cert.pem \
-  -days 365 -nodes \
-  -subj "/CN=localhost"
+source .venv/bin/activate
 ```
 
-Then run the demo with HTTPS:
+### 3. 安装 PyTorch 与项目
+
+先在虚拟环境中安装与你的 GPU 匹配的 PyTorch，再安装本项目。以下是本项目验证过的 CUDA 12.4 组合：
 
 ```bash
-qwen-tts-demo Qwen/Qwen3-TTS-12Hz-1.7B-Base \
-  --ip 0.0.0.0 --port 8000 \
-  --ssl-certfile cert.pem \
-  --ssl-keyfile key.pem \
-  --no-ssl-verify
+python -m pip install --upgrade pip
+python -m pip install torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cu124
+python -m pip install -e ".[dev]"
 ```
 
-And open `https://<your-ip>:8000` to experience it. If your browser shows a warning, it’s expected for self-signed certificates. For production, use a real certificate.
+没有 NVIDIA GPU 时，可改用 CPU 版 PyTorch：
 
-### DashScope API Usage
-
-To further explore Qwen3-TTS, we encourage you to try our DashScope API for a faster and more efficient experience. For detailed API information and documentation, please refer to the following:
-
-| API Description | API Documentation (Mainland China) | API Documentation (International) |
-|------------------|-----------------------------------|------------------------------------|
-| Real-time API for Qwen3-TTS of custom voice model. | [https://help.aliyun.com/zh/model-studio/qwen-tts-realtime](https://help.aliyun.com/zh/model-studio/qwen-tts-realtime) | [https://www.alibabacloud.com/help/en/model-studio/qwen-tts-realtime](https://www.alibabacloud.com/help/en/model-studio/qwen-tts-realtime) |
-| Real-time API for Qwen3-TTS of voice clone model. | [https://help.aliyun.com/zh/model-studio/qwen-tts-voice-cloning](https://help.aliyun.com/zh/model-studio/qwen-tts-voice-cloning) | [https://www.alibabacloud.com/help/en/model-studio/qwen-tts-voice-cloning](https://www.alibabacloud.com/help/en/model-studio/qwen-tts-voice-cloning) |
-| Real-time API for Qwen3-TTS of voice design model. | [https://help.aliyun.com/zh/model-studio/qwen-tts-voice-design](https://help.aliyun.com/zh/model-studio/qwen-tts-voice-design) | [https://www.alibabacloud.com/help/en/model-studio/qwen-tts-voice-design](https://www.alibabacloud.com/help/en/model-studio/qwen-tts-voice-design) |
-
-
-## vLLM Usage
-
-vLLM officially provides day-0 support for Qwen3-TTS! Welcome to use vLLM-Omni for Qwen3-TTS deployment and inference. For installation and more details, please check [vLLM-Omni official documentation](https://docs.vllm.ai/projects/vllm-omni/en/latest/getting_started/quickstart/#installation). Now only offline inference is supported. Online serving will be supported later, and vLLM-Omni will continue to offer support and optimization for Qwen3-TTS in areas such as inference speed and streaming capabilities.
-
-### Offline Inference
-You can use vLLM-Omni to inference Qwen3-TTS locally, we provide examples in [vLLM-Omni repo](https://github.com/vllm-project/vllm-omni/tree/main/examples/offline_inference/qwen3_tts) which can generate audio output:
 ```bash
-# git clone https://github.com/vllm-project/vllm-omni.git
-
-# cd vllm-omni/examples/offline_inference/qwen3_tts
-
-# Run a single sample with CustomVoice task
-python end2end.py --query-type CustomVoice
-
-# Batch sample (multiple prompts in one run) with CustomVoice task:
-python end2end.py --query-type CustomVoice --use-batch-sample
-
-# Run a single sample with VoiceDesign task
-python end2end.py --query-type VoiceDesign
-
-# Batch sample (multiple prompts in one run) with VoiceDesign task:
-python end2end.py --query-type VoiceDesign --use-batch-sample
-
-# Run a single sample with Base task in icl mode-tag
-python end2end.py --query-type Base --mode-tag icl
+python -m pip install torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+python -m pip install -e ".[dev]"
 ```
 
-## Fine Tuning
+> 如果安装后 Gradio 被升级到 6.x，而界面出现参数弃用或 API 变化，请回到 `gradio>=5.50,<6`。本仓库的 `pyproject.toml` 已限制该范围。
 
-Please refer to [Qwen3-TTS-Finetuning](finetuning/) for detailed instructions on fine-tuning Qwen3-TTS.
+### 4. 启动 WebUI
 
-## Evaluation
+默认使用 `Qwen/Qwen3-TTS-12Hz-0.6B-Base`，自动选择可用设备，并监听本机 `127.0.0.1:8000`：
 
-During evaluation, we ran inference for all models with `dtype=torch.bfloat16` and set `max_new_tokens=2048`. All other sampling parameters used the defaults from the checkpoint’s `generate_config.json`. For the Seed-Test and InstructTTS-Eval test sets, we set `language="auto"`, while for all other test sets we explicitly passed the corresponding `language`. The detailed results are shown below.
-
-
-<details>
-<summary>Speech Generation Benchmarks</summary>
-
-*Zero-shot speech generation on the Seed-TTS test set. Performance is measured by Word Error Rate (WER, ↓), where lower is better.*
-
-<table>
-  <thead>
-    <tr>
-      <th style="text-align: center;">Datasets</th>
-      <th style="text-align: left;">Model</th>
-      <th colspan="2" style="text-align: center;">Performance</th>
-    </tr>
-    <tr style="border-bottom: 1px solid #ddd; border-top: 1px solid #ddd;">
-      <td colspan="4" style="text-align: center;"><em>Content Consistency</em></td>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td rowspan="14" style="text-align: center; vertical-align: middle;">SEED<br><em>test-zh</em> | <em>test-en</em></td>
-      <td style="text-align: left;">Seed-TTS (Anastassiou et al., 2024)</td>
-      <td style="text-align: center;">1.12</td>
-      <td style="text-align: center;">2.25</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">MaskGCT (Wang et al., 2024)</td>
-      <td style="text-align: center;">2.27</td>
-      <td style="text-align: center;">2.62</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">E2 TTS (Eskimez et al., 2024)</td>
-      <td style="text-align: center;">1.97</td>
-      <td style="text-align: center;">2.19</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">F5-TTS (Chen et al., 2024)</td>
-      <td style="text-align: center;">1.56</td>
-      <td style="text-align: center;">1.83</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Spark TTS (Wang et al., 2025)</td>
-      <td style="text-align: center;">1.20</td>
-      <td style="text-align: center;">1.98</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Llasa-8B (Ye et al., 2025b)</td>
-      <td style="text-align: center;">1.59</td>
-      <td style="text-align: center;">2.97</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">KALL-E (Xia et al., 2024)</td>
-      <td style="text-align: center;">0.96</td>
-      <td style="text-align: center;">1.94</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">FireRedTTS 2 (Xie et al., 2025)</td>
-      <td style="text-align: center;">1.14</td>
-      <td style="text-align: center;">1.95</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">CosyVoice 3 (Du et al., 2025)</td>
-      <td style="text-align: center;"><strong>0.71</strong></td>
-      <td style="text-align: center;">1.45</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">MiniMax-Speech (Zhang et al., 2025a)</td>
-      <td style="text-align: center;">0.83</td>
-      <td style="text-align: center;">1.65</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Qwen3-TTS-25Hz-0.6B-Base</td>
-      <td style="text-align: center;">1.18</td>
-      <td style="text-align: center;">1.64</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Qwen3-TTS-25Hz-1.7B-Base</td>
-      <td style="text-align: center;">1.10</td>
-      <td style="text-align: center;">1.49</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Qwen3-TTS-12Hz-0.6B-Base</td>
-      <td style="text-align: center;">0.92</td>
-      <td style="text-align: center;">1.32</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Qwen3-TTS-12Hz-1.7B-Base</td>
-      <td style="text-align: center;">0.77</td>
-      <td style="text-align: center;"><strong>1.24</strong></td>
-    </tr>
-  </tbody>
-</table>
-
-<br>
-
-*Multilingual speech generation on the TTS multilingual test set. Performance is measured by Word Error Rate (WER, ↓) for content consistency and Cosine Similarity (SIM, ↑) for speaker similarity.*
-
-<table>
-  <thead>
-    <tr>
-      <th rowspan="2" style="text-align: left; vertical-align: bottom;">Language</th>
-      <th colspan="2" style="text-align: center;">Qwen3-TTS-25Hz</th>
-      <th colspan="2" style="text-align: center;">Qwen3-TTS-12Hz</th>
-      <th rowspan="2" style="text-align: center; vertical-align: bottom;">MiniMax</th>
-      <th rowspan="2" style="text-align: center; vertical-align: bottom;">ElevenLabs</th>
-    </tr>
-    <tr>
-      <th style="text-align: center;">0.6B-Base</th>
-      <th style="text-align: center;">1.7B-Base</th>
-      <th style="text-align: center;">0.6B-Base</th>
-      <th style="text-align: center;">1.7B-Base</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td colspan="7" style="text-align: center; border-top: 1px solid #ddd; border-bottom: 1px solid #ddd;"><em>Content Consistency</em></td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Chinese</td>
-      <td style="text-align: center;">1.108</td>
-      <td style="text-align: center;"><strong>0.777</strong></td>
-      <td style="text-align: center;">1.145</td>
-      <td style="text-align: center;">0.928</td>
-      <td style="text-align: center;">2.252</td>
-      <td style="text-align: center;">16.026</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">English</td>
-      <td style="text-align: center;">1.048</td>
-      <td style="text-align: center;">1.014</td>
-      <td style="text-align: center;"><strong>0.836</strong></td>
-      <td style="text-align: center;">0.934</td>
-      <td style="text-align: center;">2.164</td>
-      <td style="text-align: center;">2.339</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">German</td>
-      <td style="text-align: center;">1.501</td>
-      <td style="text-align: center;">0.960</td>
-      <td style="text-align: center;">1.089</td>
-      <td style="text-align: center;">1.235</td>
-      <td style="text-align: center;">1.906</td>
-      <td style="text-align: center;"><strong>0.572</strong></td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Italian</td>
-      <td style="text-align: center;">1.169</td>
-      <td style="text-align: center;">1.105</td>
-      <td style="text-align: center;">1.534</td>
-      <td style="text-align: center;"><strong>0.948</strong></td>
-      <td style="text-align: center;">1.543</td>
-      <td style="text-align: center;">1.743</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Portuguese</td>
-      <td style="text-align: center;">2.046</td>
-      <td style="text-align: center;">1.778</td>
-      <td style="text-align: center;">2.254</td>
-      <td style="text-align: center;">1.526</td>
-      <td style="text-align: center;">1.877</td>
-      <td style="text-align: center;"><strong>1.331</strong></td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Spanish</td>
-      <td style="text-align: center;">2.031</td>
-      <td style="text-align: center;">1.491</td>
-      <td style="text-align: center;">1.491</td>
-      <td style="text-align: center;">1.126</td>
-      <td style="text-align: center;"><strong>1.029</strong></td>
-      <td style="text-align: center;">1.084</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Japanese</td>
-      <td style="text-align: center;">4.189</td>
-      <td style="text-align: center;">5.121</td>
-      <td style="text-align: center;">6.404</td>
-      <td style="text-align: center;">3.823</td>
-      <td style="text-align: center;"><strong>3.519</strong></td>
-      <td style="text-align: center;">10.646</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Korean</td>
-      <td style="text-align: center;">2.852</td>
-      <td style="text-align: center;">2.631</td>
-      <td style="text-align: center;"><strong>1.741</strong></td>
-      <td style="text-align: center;">1.755</td>
-      <td style="text-align: center;">1.747</td>
-      <td style="text-align: center;">1.865</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">French</td>
-      <td style="text-align: center;">2.852</td>
-      <td style="text-align: center;"><strong>2.631</strong></td>
-      <td style="text-align: center;">2.931</td>
-      <td style="text-align: center;">2.858</td>
-      <td style="text-align: center;">4.099</td>
-      <td style="text-align: center;">5.216</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Russian</td>
-      <td style="text-align: center;">5.957</td>
-      <td style="text-align: center;">4.535</td>
-      <td style="text-align: center;">4.458</td>
-      <td style="text-align: center;"><strong>3.212</strong></td>
-      <td style="text-align: center;">4.281</td>
-      <td style="text-align: center;">3.878</td>
-    </tr>
-    <tr style="border-top: 1px solid #ddd;">
-      <td colspan="7" style="text-align: center; border-bottom: 1px solid #ddd;"><em>Speaker Similarity</em></td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Chinese</td>
-      <td style="text-align: center;">0.797</td>
-      <td style="text-align: center;">0.796</td>
-      <td style="text-align: center;"><strong>0.811</strong></td>
-      <td style="text-align: center;">0.799</td>
-      <td style="text-align: center;">0.780</td>
-      <td style="text-align: center;">0.677</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">English</td>
-      <td style="text-align: center;">0.811</td>
-      <td style="text-align: center;">0.815</td>
-      <td style="text-align: center;"><strong>0.829</strong></td>
-      <td style="text-align: center;">0.775</td>
-      <td style="text-align: center;">0.756</td>
-      <td style="text-align: center;">0.613</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">German</td>
-      <td style="text-align: center;">0.749</td>
-      <td style="text-align: center;">0.737</td>
-      <td style="text-align: center;">0.769</td>
-      <td style="text-align: center;"><strong>0.775</strong></td>
-      <td style="text-align: center;">0.733</td>
-      <td style="text-align: center;">0.614</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Italian</td>
-      <td style="text-align: center;">0.722</td>
-      <td style="text-align: center;">0.718</td>
-      <td style="text-align: center;">0.792</td>
-      <td style="text-align: center;"><strong>0.817</strong></td>
-      <td style="text-align: center;">0.699</td>
-      <td style="text-align: center;">0.579</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Portuguese</td>
-      <td style="text-align: center;">0.790</td>
-      <td style="text-align: center;">0.783</td>
-      <td style="text-align: center;">0.794</td>
-      <td style="text-align: center;"><strong>0.817</strong></td>
-      <td style="text-align: center;">0.805</td>
-      <td style="text-align: center;">0.711</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Spanish</td>
-      <td style="text-align: center;">0.732</td>
-      <td style="text-align: center;">0.731</td>
-      <td style="text-align: center;">0.812</td>
-      <td style="text-align: center;"><strong>0.814</strong></td>
-      <td style="text-align: center;">0.762</td>
-      <td style="text-align: center;">0.615</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Japanese</td>
-      <td style="text-align: center;"><strong>0.810</strong></td>
-      <td style="text-align: center;">0.807</td>
-      <td style="text-align: center;">0.798</td>
-      <td style="text-align: center;">0.788</td>
-      <td style="text-align: center;">0.776</td>
-      <td style="text-align: center;">0.738</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Korean</td>
-      <td style="text-align: center;"><strong>0.824</strong></td>
-      <td style="text-align: center;">0.814</td>
-      <td style="text-align: center;">0.812</td>
-      <td style="text-align: center;">0.799</td>
-      <td style="text-align: center;">0.779</td>
-      <td style="text-align: center;">0.700</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">French</td>
-      <td style="text-align: center;">0.698</td>
-      <td style="text-align: center;">0.703</td>
-      <td style="text-align: center;">0.700</td>
-      <td style="text-align: center;"><strong>0.714</strong></td>
-      <td style="text-align: center;">0.628</td>
-      <td style="text-align: center;">0.535</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Russian</td>
-      <td style="text-align: center;">0.734</td>
-      <td style="text-align: center;">0.744</td>
-      <td style="text-align: center;">0.781</td>
-      <td style="text-align: center;"><strong>0.792</strong></td>
-      <td style="text-align: center;">0.761</td>
-      <td style="text-align: center;">0.676</td>
-    </tr>
-  </tbody>
-</table>
-
-<br>
-
-*Cross-lingual speech generation on the Cross-Lingual benchmark. Performance is measured by Mixed Error Rate (WER for English, CER for others, ↓).*
-
-<table>
-  <thead>
-    <tr>
-      <th style="text-align: left;">Task</th>
-      <th style="text-align: center;">Qwen3-TTS-25Hz-1.7B-Base</th>
-      <th style="text-align: center;">Qwen3-TTS-12Hz-1.7B-Base</th>
-      <th style="text-align: center;">CosyVoice3</th>
-      <th style="text-align: center;">CosyVoice2</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td style="text-align: left;">en-to-zh</td>
-      <td style="text-align: center;">5.66</td>
-      <td style="text-align: center;"><strong>4.77</strong></td>
-      <td style="text-align: center;">5.09</td>
-      <td style="text-align: center;">13.5</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">ja-to-zh</td>
-      <td style="text-align: center;">3.92</td>
-      <td style="text-align: center;">3.43</td>
-      <td style="text-align: center;"><strong>3.05</strong></td>
-      <td style="text-align: center;">48.1</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">ko-to-zh</td>
-      <td style="text-align: center;">1.14</td>
-      <td style="text-align: center;">1.08</td>
-      <td style="text-align: center;"><strong>1.06</strong></td>
-      <td style="text-align: center;">7.70</td>
-    </tr>
-    <tr style="border-top: 1px solid #ddd;">
-      <td style="text-align: left;">zh-to-en</td>
-      <td style="text-align: center;">2.91</td>
-      <td style="text-align: center;"><strong>2.77</strong></td>
-      <td style="text-align: center;">2.98</td>
-      <td style="text-align: center;">6.47</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">ja-to-en</td>
-      <td style="text-align: center;">3.95</td>
-      <td style="text-align: center;"><strong>3.04</strong></td>
-      <td style="text-align: center;">4.20</td>
-      <td style="text-align: center;">17.1</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">ko-to-en</td>
-      <td style="text-align: center;">3.48</td>
-      <td style="text-align: center;"><strong>3.09</strong></td>
-      <td style="text-align: center;">4.19</td>
-      <td style="text-align: center;">11.2</td>
-    </tr>
-    <tr style="border-top: 1px solid #ddd;">
-      <td style="text-align: left;">zh-to-ja</td>
-      <td style="text-align: center;">9.29</td>
-      <td style="text-align: center;">8.40</td>
-      <td style="text-align: center;"><strong>7.08</strong></td>
-      <td style="text-align: center;">13.1</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">en-to-ja</td>
-      <td style="text-align: center;">7.74</td>
-      <td style="text-align: center;">7.21</td>
-      <td style="text-align: center;"><strong>6.80</strong></td>
-      <td style="text-align: center;">14.9</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">ko-to-ja</td>
-      <td style="text-align: center;">4.17</td>
-      <td style="text-align: center;"><strong>3.67</strong></td>
-      <td style="text-align: center;">3.93</td>
-      <td style="text-align: center;">5.86</td>
-    </tr>
-    <tr style="border-top: 1px solid #ddd;">
-      <td style="text-align: left;">zh-to-ko</td>
-      <td style="text-align: center;">8.12</td>
-      <td style="text-align: center;"><strong>4.82</strong></td>
-      <td style="text-align: center;">14.4</td>
-      <td style="text-align: center;">24.8</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">en-to-ko</td>
-      <td style="text-align: center;">6.83</td>
-      <td style="text-align: center;"><strong>5.14</strong></td>
-      <td style="text-align: center;">5.87</td>
-      <td style="text-align: center;">21.9</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">ja-to-ko</td>
-      <td style="text-align: center;">6.86</td>
-      <td style="text-align: center;"><strong>5.59</strong></td>
-      <td style="text-align: center;">7.92</td>
-      <td style="text-align: center;">21.5</td>
-    </tr>
-  </tbody>
-</table>
-
-<br>
-
-*Controllable speech generation on InstructTTSEval. Performance is measured by Attribute Perception and Synthesis accuracy (APS), Description-Speech Consistency (DSD), and Response Precision (RP).*
-
-<table>
-  <thead>
-    <tr>
-      <th rowspan="2" style="text-align: left; vertical-align: bottom;">Type</th>
-      <th rowspan="2" style="text-align: left; vertical-align: bottom;">Model</th>
-      <th colspan="3" style="text-align: center;">InstructTTSEval-ZH</th>
-      <th colspan="3" style="text-align: center;">InstructTTSEval-EN</th>
-    </tr>
-    <tr>
-      <th style="text-align: center;">APS (↑)</th>
-      <th style="text-align: center;">DSD (↑)</th>
-      <th style="text-align: center;">RP (↑)</th>
-      <th style="text-align: center;">APS (↑)</th>
-      <th style="text-align: center;">DSD (↑)</th>
-      <th style="text-align: center;">RP (↑)</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td rowspan="5" style="text-align: left; vertical-align: middle;"><em>Target<br>Speaker</em></td>
-      <td style="text-align: left;">Gemini-flash</td>
-      <td style="text-align: center;">88.2</td>
-      <td style="text-align: center;"><strong>90.9</strong></td>
-      <td style="text-align: center;"><strong>77.3</strong></td>
-      <td style="text-align: center;"><strong>92.3</strong></td>
-      <td style="text-align: center;"><strong>93.8</strong></td>
-      <td style="text-align: center;"><strong>80.1</strong></td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Gemini-pro</td>
-      <td style="text-align: center;"><strong>89.0</strong></td>
-      <td style="text-align: center;">90.1</td>
-      <td style="text-align: center;">75.5</td>
-      <td style="text-align: center;">87.6</td>
-      <td style="text-align: center;">86.0</td>
-      <td style="text-align: center;">67.2</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Qwen3TTS-25Hz-1.7B-CustomVoice</td>
-      <td style="text-align: center;">83.1</td>
-      <td style="text-align: center;">75.0</td>
-      <td style="text-align: center;">63.0</td>
-      <td style="text-align: center;">79.0</td>
-      <td style="text-align: center;">82.8</td>
-      <td style="text-align: center;">69.3</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Qwen3TTS-12Hz-1.7B-CustomVoice</td>
-      <td style="text-align: center;">83.0</td>
-      <td style="text-align: center;">77.8</td>
-      <td style="text-align: center;">61.2</td>
-      <td style="text-align: center;">77.3</td>
-      <td style="text-align: center;">77.1</td>
-      <td style="text-align: center;">63.7</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">GPT-4o-mini-tts</td>
-      <td style="text-align: center;">54.9</td>
-      <td style="text-align: center;">52.3</td>
-      <td style="text-align: center;">46.0</td>
-      <td style="text-align: center;">76.4</td>
-      <td style="text-align: center;">74.3</td>
-      <td style="text-align: center;">54.8</td>
-    </tr>
-    <tr style="border-top: 1px solid #ddd;">
-      <td rowspan="9" style="text-align: left; vertical-align: middle;"><em>Voice<br>Design</em></td>
-      <td style="text-align: left;">Qwen3TTS-12Hz-1.7B-VD</td>
-      <td style="text-align: center;"><strong>85.2</strong></td>
-      <td style="text-align: center;"><strong>81.1</strong></td>
-      <td style="text-align: center;"><strong>65.1</strong></td>
-      <td style="text-align: center;">82.9</td>
-      <td style="text-align: center;"><strong>82.4</strong></td>
-      <td style="text-align: center;"><strong>68.4</strong></td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Mimo-Audio-7B-Instruct (Zhang et al., 2025b)</td>
-      <td style="text-align: center;">75.7</td>
-      <td style="text-align: center;">74.3</td>
-      <td style="text-align: center;">61.5</td>
-      <td style="text-align: center;">80.6</td>
-      <td style="text-align: center;">77.6</td>
-      <td style="text-align: center;">59.5</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">VoiceSculptor (Hu et al., 2026)</td>
-      <td style="text-align: center;">75.7</td>
-      <td style="text-align: center;">64.7</td>
-      <td style="text-align: center;">61.5</td>
-      <td style="text-align: center;">-</td>
-      <td style="text-align: center;">-</td>
-      <td style="text-align: center;">-</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Hume</td>
-      <td style="text-align: center;">-</td>
-      <td style="text-align: center;">-</td>
-      <td style="text-align: center;">-</td>
-      <td style="text-align: center;"><strong>83.0</strong></td>
-      <td style="text-align: center;">75.3</td>
-      <td style="text-align: center;">54.3</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">VoxInstruct (Zhou et al., 2024)</td>
-      <td style="text-align: center;">47.5</td>
-      <td style="text-align: center;">52.3</td>
-      <td style="text-align: center;">42.6</td>
-      <td style="text-align: center;">54.9</td>
-      <td style="text-align: center;">57.0</td>
-      <td style="text-align: center;">39.3</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Parler-tts-mini (Lyth & King, 2024)</td>
-      <td style="text-align: center;">-</td>
-      <td style="text-align: center;">-</td>
-      <td style="text-align: center;">-</td>
-      <td style="text-align: center;">63.4</td>
-      <td style="text-align: center;">48.7</td>
-      <td style="text-align: center;">28.6</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Parler-tts-large (Lyth & King, 2024)</td>
-      <td style="text-align: center;">-</td>
-      <td style="text-align: center;">-</td>
-      <td style="text-align: center;">-</td>
-      <td style="text-align: center;">60.0</td>
-      <td style="text-align: center;">45.9</td>
-      <td style="text-align: center;">31.2</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">PromptTTS (Guo et al., 2023)</td>
-      <td style="text-align: center;">-</td>
-      <td style="text-align: center;">-</td>
-      <td style="text-align: center;">-</td>
-      <td style="text-align: center;">64.3</td>
-      <td style="text-align: center;">47.2</td>
-      <td style="text-align: center;">31.4</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">PromptStyle (Liu et al., 2023)</td>
-      <td style="text-align: center;">-</td>
-      <td style="text-align: center;">-</td>
-      <td style="text-align: center;">-</td>
-      <td style="text-align: center;">57.4</td>
-      <td style="text-align: center;">46.4</td>
-      <td style="text-align: center;">30.9</td>
-    </tr>
-  </tbody>
-</table>
-
-<br>
-
-*Target-Speaker Multilingual Speech Generation on the TTS multilingual test set. Performance is measured by Word Error Rate (WER, ↓).*
-
-<table>
-  <thead>
-    <tr>
-      <th rowspan="2" style="text-align: left; vertical-align: bottom;">Language</th>
-      <th colspan="2" style="text-align: center;">Qwen3-TTS-25Hz</th>
-      <th colspan="2" style="text-align: center;">Qwen3-TTS-12Hz</th>
-      <th rowspan="2" style="text-align: center; vertical-align: bottom;">GPT-4o-Audio<br>Preview</th>
-    </tr>
-    <tr>
-      <th style="text-align: center;">0.6B-CustomVoice</th>
-      <th style="text-align: center;">1.7B-CustomVoice</th>
-      <th style="text-align: center;">0.6B-CustomVoice</th>
-      <th style="text-align: center;">1.7B-CustomVoice</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td style="text-align: left;">Chinese</td>
-      <td style="text-align: center;">0.874</td>
-      <td style="text-align: center;"><strong>0.708</strong></td>
-      <td style="text-align: center;">0.944</td>
-      <td style="text-align: center;">0.903</td>
-      <td style="text-align: center;">3.519</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">English</td>
-      <td style="text-align: center;">1.332</td>
-      <td style="text-align: center;">0.936</td>
-      <td style="text-align: center;">1.188</td>
-      <td style="text-align: center;"><strong>0.899</strong></td>
-      <td style="text-align: center;">2.197</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">German</td>
-      <td style="text-align: center;">0.990</td>
-      <td style="text-align: center;"><strong>0.634</strong></td>
-      <td style="text-align: center;">2.722</td>
-      <td style="text-align: center;">1.057</td>
-      <td style="text-align: center;">1.161</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Italian</td>
-      <td style="text-align: center;">1.861</td>
-      <td style="text-align: center;">1.271</td>
-      <td style="text-align: center;">2.545</td>
-      <td style="text-align: center;">1.362</td>
-      <td style="text-align: center;"><strong>1.194</strong></td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Portuguese</td>
-      <td style="text-align: center;">1.728</td>
-      <td style="text-align: center;">1.854</td>
-      <td style="text-align: center;">3.219</td>
-      <td style="text-align: center;">2.681</td>
-      <td style="text-align: center;"><strong>1.504</strong></td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Spanish</td>
-      <td style="text-align: center;">1.309</td>
-      <td style="text-align: center;">1.284</td>
-      <td style="text-align: center;"><strong>1.154</strong></td>
-      <td style="text-align: center;">1.330</td>
-      <td style="text-align: center;">4.000</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Japanese</td>
-      <td style="text-align: center;"><strong>3.875</strong></td>
-      <td style="text-align: center;">4.518</td>
-      <td style="text-align: center;">6.877</td>
-      <td style="text-align: center;">4.924</td>
-      <td style="text-align: center;">5.001</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Korean</td>
-      <td style="text-align: center;">2.202</td>
-      <td style="text-align: center;">2.274</td>
-      <td style="text-align: center;">3.053</td>
-      <td style="text-align: center;"><strong>1.741</strong></td>
-      <td style="text-align: center;">2.763</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">French</td>
-      <td style="text-align: center;">3.865</td>
-      <td style="text-align: center;"><strong>3.080</strong></td>
-      <td style="text-align: center;">3.841</td>
-      <td style="text-align: center;">3.781</td>
-      <td style="text-align: center;">3.605</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Russian</td>
-      <td style="text-align: center;">6.529</td>
-      <td style="text-align: center;"><strong>4.444</strong></td>
-      <td style="text-align: center;">5.809</td>
-      <td style="text-align: center;">4.734</td>
-      <td style="text-align: center;">5.250</td>
-    </tr>
-  </tbody>
-</table>
-
-<br>
-
-*Long speech generation results. Performance is measured by Word Error Rate (WER, ↓).*
-
-<table>
-  <thead>
-    <tr>
-      <th style="text-align: center;">Datasets</th>
-      <th style="text-align: left;">Model</th>
-      <th colspan="2" style="text-align: center;">Performance</th>
-    </tr>
-    <tr style="border-bottom: 1px solid #ddd; border-top: 1px solid #ddd;">
-      <td colspan="4" style="text-align: center;"><em>Content Consistency</em></td>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td rowspan="5" style="text-align: center; vertical-align: middle;"><em>long-zh</em> | <em>long-en</em></td>
-      <td style="text-align: left;">Higgs-Audio-v2 (chunk) (Boson AI, 2025)</td>
-      <td style="text-align: center;">5.505</td>
-      <td style="text-align: center;">6.917</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">VibeVoice (Peng et al., 2025)</td>
-      <td style="text-align: center;">22.619</td>
-      <td style="text-align: center;">1.780</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">VoxCPM (Zhou et al., 2025)</td>
-      <td style="text-align: center;">4.835</td>
-      <td style="text-align: center;">7.474</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Qwen3-TTS-25Hz-1.7B-CustomVoice</td>
-      <td style="text-align: center;"><strong>1.517</strong></td>
-      <td style="text-align: center;"><strong>1.225</strong></td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Qwen3-TTS-12Hz-1.7B-CustomVoice</td>
-      <td style="text-align: center;">2.356</td>
-      <td style="text-align: center;">2.812</td>
-    </tr>
-  </tbody>
-</table>
-</details>
-
-
-<details>
-<summary>Speech Tokenizer Benchmarks</summary>
-
-*Comparison between different supervised semantic speech tokenizers on ASR Task.*
-
-<table>
-  <thead>
-    <tr>
-      <th style="text-align: left;">Model</th>
-      <th style="text-align: center;">Codebook Size</th>
-      <th style="text-align: center;">FPS</th>
-      <th style="text-align: center;">C.V. EN</th>
-      <th style="text-align: center;">C.V. CN</th>
-      <th style="text-align: center;">Fluers EN</th>
-      <th style="text-align: center;">Fluers CN</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td style="text-align: left;">S3 Tokenizer(VQ) (Du et al., 2024a)</td>
-      <td style="text-align: center;">4096</td>
-      <td style="text-align: center;">50</td>
-      <td style="text-align: center;">12.06</td>
-      <td style="text-align: center;">15.38</td>
-      <td style="text-align: center;">-</td>
-      <td style="text-align: center;">-</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">S3 Tokenizer(VQ) (Du et al., 2024a)</td>
-      <td style="text-align: center;">4096</td>
-      <td style="text-align: center;">25</td>
-      <td style="text-align: center;">11.56</td>
-      <td style="text-align: center;">18.26</td>
-      <td style="text-align: center;">7.65</td>
-      <td style="text-align: center;">5.03</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">S3 Tokenizer(FSQ) (Du et al., 2024a)</td>
-      <td style="text-align: center;">6561</td>
-      <td style="text-align: center;">25</td>
-      <td style="text-align: center;">10.67</td>
-      <td style="text-align: center;"><strong>7.29</strong></td>
-      <td style="text-align: center;">6.58</td>
-      <td style="text-align: center;">4.43</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Qwen-TTS-Tokenizer-25Hz (Stage 1)</td>
-      <td style="text-align: center;">32768</td>
-      <td style="text-align: center;">25</td>
-      <td style="text-align: center;"><strong>7.51</strong></td>
-      <td style="text-align: center;">10.73</td>
-      <td style="text-align: center;"><strong>3.07</strong></td>
-      <td style="text-align: center;"><strong>4.23</strong></td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Qwen-TTS-Tokenizer-25Hz (Stage 2)</td>
-      <td style="text-align: center;">32768</td>
-      <td style="text-align: center;">25</td>
-      <td style="text-align: center;">10.40</td>
-      <td style="text-align: center;">14.99</td>
-      <td style="text-align: center;">4.14</td>
-      <td style="text-align: center;">4.67</td>
-    </tr>
-  </tbody>
-</table>
-
-<br>
-
-*Comparison between different semantic-related speech tokenizers.*
-
-<table>
-  <thead>
-    <tr>
-      <th style="text-align: left;">Model</th>
-      <th style="text-align: center;">NQ</th>
-      <th style="text-align: center;">Codebook Size</th>
-      <th style="text-align: center;">FPS</th>
-      <th style="text-align: center;">PESQ_WB</th>
-      <th style="text-align: center;">PESQ_NB</th>
-      <th style="text-align: center;">STOI</th>
-      <th style="text-align: center;">UTMOS</th>
-      <th style="text-align: center;">SIM</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td style="text-align: left;">SpeechTokenizer (Zhang et al., 2023a)</td>
-      <td style="text-align: center;">8</td>
-      <td style="text-align: center;">1024</td>
-      <td style="text-align: center;">50</td>
-      <td style="text-align: center;">2.60</td>
-      <td style="text-align: center;">3.05</td>
-      <td style="text-align: center;">0.92</td>
-      <td style="text-align: center;">3.90</td>
-      <td style="text-align: center;">0.85</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">X-codec (Ye et al., 2025a)</td>
-      <td style="text-align: center;">2</td>
-      <td style="text-align: center;">1024</td>
-      <td style="text-align: center;">50</td>
-      <td style="text-align: center;">2.68</td>
-      <td style="text-align: center;">3.27</td>
-      <td style="text-align: center;">0.86</td>
-      <td style="text-align: center;">4.11</td>
-      <td style="text-align: center;">0.84</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">X-codec 2 (Ye et al., 2025b)</td>
-      <td style="text-align: center;">1</td>
-      <td style="text-align: center;">65536</td>
-      <td style="text-align: center;">50</td>
-      <td style="text-align: center;">2.43</td>
-      <td style="text-align: center;">3.04</td>
-      <td style="text-align: center;">0.92</td>
-      <td style="text-align: center;">4.13</td>
-      <td style="text-align: center;">0.82</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">XY-Tokenizer (Gong et al., 2025)</td>
-      <td style="text-align: center;">8</td>
-      <td style="text-align: center;">1024</td>
-      <td style="text-align: center;">12.5</td>
-      <td style="text-align: center;">2.41</td>
-      <td style="text-align: center;">3.00</td>
-      <td style="text-align: center;">0.91</td>
-      <td style="text-align: center;">3.98</td>
-      <td style="text-align: center;">0.83</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Mimi (Défossez et al., 2024)</td>
-      <td style="text-align: center;">16</td>
-      <td style="text-align: center;">2048</td>
-      <td style="text-align: center;">12.5</td>
-      <td style="text-align: center;">2.88</td>
-      <td style="text-align: center;">3.42</td>
-      <td style="text-align: center;">0.94</td>
-      <td style="text-align: center;">3.87</td>
-      <td style="text-align: center;">0.87</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">FireredTTS 2 Tokenizer (Xie et al., 2025)</td>
-      <td style="text-align: center;">16</td>
-      <td style="text-align: center;">2048</td>
-      <td style="text-align: center;">12.5</td>
-      <td style="text-align: center;">2.73</td>
-      <td style="text-align: center;">3.28</td>
-      <td style="text-align: center;">0.94</td>
-      <td style="text-align: center;">3.88</td>
-      <td style="text-align: center;">0.87</td>
-    </tr>
-    <tr>
-      <td style="text-align: left;">Qwen-TTS-Tokenizer-12Hz</td>
-      <td style="text-align: center;">16</td>
-      <td style="text-align: center;">2048</td>
-      <td style="text-align: center;">12.5</td>
-      <td style="text-align: center;"><strong>3.21</strong></td>
-      <td style="text-align: center;"><strong>3.68</strong></td>
-      <td style="text-align: center;"><strong>0.96</strong></td>
-      <td style="text-align: center;"><strong>4.16</strong></td>
-      <td style="text-align: center;"><strong>0.95</strong></td>
-    </tr>
-  </tbody>
-</table>
-
-</details>
-
-
-## Citation
-
-If you find our paper and code useful in your research, please consider giving a star :star: and citation :pencil: :)
-
-```BibTeX
-@article{Qwen3-TTS,
-  title={Qwen3-TTS Technical Report},
-  author={Hangrui Hu and Xinfa Zhu and Ting He and Dake Guo and Bin Zhang and Xiong Wang and Zhifang Guo and Ziyue Jiang and Hongkun Hao and Zishan Guo and Xinyu Zhang and Pei Zhang and Baosong Yang and Jin Xu and Jingren Zhou and Junyang Lin},
-  journal={arXiv preprint arXiv:2601.15621},
-  year={2026}
-}
+```bash
+python start_webui.py
 ```
 
+启动后在浏览器打开：
 
-## Star History
+```text
+http://127.0.0.1:8000
+```
 
-[![Star History Chart](https://api.star-history.com/svg?repos=QwenLM/Qwen3-TTS&type=Date)](https://star-history.com/#QwenLM/Qwen3-TTS&Date)
+首次合成时，worker 会从 Hugging Face 下载模型（如果本机缓存中还没有）。也可以用环境变量或命令行参数显式指定：
 
+```bash
+python start_webui.py \
+  --model Qwen/Qwen3-TTS-12Hz-0.6B-Base \
+  --device cuda:0 \
+  --dtype auto \
+  --attention auto \
+  --batch-size 1 \
+  --host 127.0.0.1 \
+  --port 8000
+```
 
-<br>
+Windows 用户也可以双击或运行：
+
+```bat
+start_webui_cn.bat
+```
+
+安装后还可以使用入口命令（等价于上游的中文界面入口）：
+
+```bash
+qwen-tts-studio Qwen/Qwen3-TTS-12Hz-0.6B-Base --device cuda:0 --port 8000
+```
+
+### 5. 离线准备模型（可选）
+
+如果启动时下载较慢，可以预先下载 0.6B Base 模型：
+
+```bash
+python -m pip install -U "huggingface_hub[cli]"
+hf download Qwen/Qwen3-TTS-12Hz-0.6B-Base --local-dir models/Qwen3-TTS-12Hz-0.6B-Base
+python start_webui.py --model models/Qwen3-TTS-12Hz-0.6B-Base
+```
+
+中国大陆网络也可以使用 ModelScope（来自上游说明）：
+
+```bash
+python -m pip install -U modelscope
+modelscope download --model Qwen/Qwen3-TTS-12Hz-0.6B-Base --local_dir ./models/Qwen3-TTS-12Hz-0.6B-Base
+python start_webui.py --model ./models/Qwen3-TTS-12Hz-0.6B-Base
+```
+
+### 配置项
+
+`start_webui.py` 直接读取环境变量，不会自动加载 `.env` 文件。可复制 [`.env.example`](.env.example) 作为清单，在 shell 中自行导出。
+
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `QWEN_TTS_MODEL` | `Qwen/Qwen3-TTS-12Hz-0.6B-Base` | Hugging Face 模型 id 或本地目录 |
+| `QWEN_TTS_DEVICE` | 自动检测 | 例如 `cuda:0`、`cpu` |
+| `QWEN_TTS_DTYPE` | `auto` | `auto`、`bfloat16`、`float16`、`float32` |
+| `QWEN_TTS_ATTN` | `auto` | `auto`、`sdpa`、`eager`、`flash_attention_2` |
+| `QWEN_TTS_BATCH_SIZE` | `1` | 批处理段数上限 |
+| `QWEN_TTS_WARMUP` | `true` | 是否在模型加载后做一次短预热 |
+| `QWEN_TTS_JOBS_DIR` | `outputs/voice_clone_jobs` | 任务与音色文件的根目录 |
+| `QWEN_TTS_HOST` | `127.0.0.1` | 监听地址；仅在明确需要局域网访问时使用 `0.0.0.0` |
+| `QWEN_TTS_PORT` | `8000` | HTTP 端口 |
+| `QWEN_TTS_CONCURRENCY` | `16` | Gradio 队列并发上限 |
+
+PowerShell 示例：
+
+```powershell
+$env:QWEN_TTS_MODEL = "models/Qwen3-TTS-12Hz-0.6B-Base"
+$env:QWEN_TTS_DEVICE = "cuda:0"
+python start_webui.py
+```
+
+Bash 示例：
+
+```bash
+export QWEN_TTS_MODEL="models/Qwen3-TTS-12Hz-0.6B-Base"
+export QWEN_TTS_DEVICE="cuda:0"
+python start_webui.py
+```
+
+### 常见问题
+
+**`CUDA out of memory`**
+
+先关闭其他占用显存的程序，保持 `--batch-size 1`，尝试 `--dtype float16` 或 `--attention sdpa`。0.6B Base 模型比 1.7B 更适合 8 GB 显存。若仍然不足，可先用 `--device cpu --dtype float32 --attention eager` 验证流程。
+
+**模型下载失败或很慢**
+
+使用上面的 `hf download` 或 ModelScope 命令提前下载，再用 `--model` 指向本地目录。Hugging Face 的网络问题不是项目代码错误，通常需要检查代理、镜像或离线模型路径。
+
+**提示 `flash_attention_2` 不可用**
+
+`flash_attention_2` 需要 Ampere 或更新架构，并需要安装 `flash-attn`。不确定时使用 `--attention auto` 或 `--attention sdpa`。
+
+**麦克风无法录音**
+
+浏览器通常只在 `localhost` 或 HTTPS 下允许麦克风。使用 `127.0.0.1` 访问即可；如果从其他设备访问，请通过 HTTPS 反向代理，并自行评估访问控制。
+
+**端口被占用**
+
+```bash
+python start_webui.py --port 8010
+```
+
+**界面参数弃用警告**
+
+本项目面向 Gradio 5.x。请确认 `pip show gradio` 的版本在 `5.50` 到 `<6` 之间，然后重新执行 `python -m pip install -e .`。
+
+**合成很慢**
+
+CPU 推理会明显慢于 GPU；长文还会按段顺序执行。先确认启动日志中的设备和精度，再用短句测试。实验性的双并行模式可能改变耗时，但需要用自己的文本做 A/B 试听后再决定是否采用。
+
+**任务暂停或失败**
+
+在「任务管理」中刷新历史任务，选择目标任务后点击「继续 / 重试」。也可以展开「分段试听与重生成」，查看失败片段的生成记录，只重生成该片段。
+
+---
+
+## Usage · 使用教程
+
+### 1. 准备参考音频
+
+打开「克隆并合成」标签页，在「参考声音」区域上传一段清晰的音频，或使用浏览器录音。参考音频应尽量满足：
+
+- 只有一位说话人，背景噪声少，没有音乐或混响
+- 建议使用 3–15 秒的清晰语音；过短或过长的参考可能影响克隆稳定性
+- 填写「参考音频文本」，内容应与音频实际说出的文字一致
+- 如果只有音色样本、没有对应文字，可勾选「仅用说话人向量」；界面会提示克隆效果可能降低
+- 仅使用你本人或已获得明确授权的声音，不要克隆未经同意的真实人物
+
+如果希望下次打开页面时自动恢复参考音频和文本，可勾选「下次继续使用此参考音频和文本」。该功能默认关闭，数据保存在本机。
+
+### 2. 输入待合成文稿
+
+在「待合成文本」中输入要朗读的内容：
+
+- 可直接粘贴整段文字，系统按句子自动切分；换行会被当作硬边界，不会跨行合并
+- 「数字规范朗读」会把中文年份、日期、百分比和明确数量转换成更稳定的读法，例如 `12.05%` 会按“百分之十二点零五”处理
+- 版本号、编号、型号和无语境的裸数字会尽量保留原样
+- 确认语种设置；默认 `Auto` 适合中文，也可按模型支持的语言手动选择
+
+### 3. 选择合成参数
+
+展开「合成参数」可以调整：
+
+- **长文生成模式：** 默认「逐段稳定」。两个并行选项是实验功能，建议先保持默认。
+- **音量均衡：** 默认开启。它只在合并成品时做轻量 RMS 均衡，不会改写原始分段 WAV。
+- **句间静音：** 默认 300 ms；按你的成片节奏调整。
+- **单段最大生成长度：** 默认 6144 tokens；除非明确知道原因，不建议随意降低。
+
+### 4. 开始合成并观察进度
+
+点击「开始合成」。任务会：
+
+1. 把参考音频和文本写入任务目录；
+2. 在独立 worker 中加载模型并编码参考音色；
+3. 按分段生成并逐段保存 WAV；
+4. 对每段做基础质量检查，必要时重试一次；
+5. 合并为成品，并在「试听与结果」区域显示音频与任务状态。
+
+生成期间可以点击「停止并保留」暂停任务。已经完成的片段不会被丢弃，后续可以继续。
+
+### 5. 管理历史任务
+
+「任务管理 · 历史与断点续接」区域会列出本地任务。常用操作：
+
+- **刷新列表：** 重新读取任务目录
+- **继续 / 重试：** 从尚未完成的片段继续
+- **停止并保留：** 请求停止当前生成，但保留已保存片段
+- **导出已完成音频：** 获取当前已合并的成品
+- **删除任务：** 删除该任务目录（会删除该任务的分段和成品，操作前请确认）
+
+任务默认保存在 `outputs/voice_clone_jobs/<task_id>/`，也可以通过 `QWEN_TTS_JOBS_DIR` 修改根目录。
+
+### 6. 试听和修复单个片段
+
+展开「分段试听与重生成」：
+
+1. 选择历史任务；
+2. 点击「加载片段」；
+3. 在「片段」下拉框中选择要检查的一段；
+4. 查看「送模文本与生成记录」，其中会显示最近一次生成的步数、token 上限、结束标记以及质量错误（如有）；
+5. 如有必要，勾选「按更短的句子重生成」并点击「重生成选中片段」。
+
+重生成会先写新片段和新成品，成功后才替换旧版本；失败时旧成品仍可播放。
+
+### 7. 保存和复用音色
+
+切换到「保存 / 加载音色」标签页：
+
+- 上传参考音频和参考文本，点击「保存音色文件」，下载得到的 `.pt` 文件；
+- 下次在「加载音色并合成」中上传该 `.pt` 文件，输入新文稿即可合成。
+
+> **安全提示：** `.pt` 文件是 PyTorch 序列化格式，加载器虽然使用了 `weights_only=True` 并做结构校验，但仍建议只加载你自己生成或可信来源的音色文件。不要打开来源不明的 `.pt` 文件。
+
+### 8. 本地验证工具
+
+这些工具用于实验和听检，不会修改历史任务。先准备已有的 WebUI 任务目录和本地模型目录。
+
+长文速度 A/B：
+
+```bash
+python tools/benchmark_longform_speed.py \
+  --model "<本地模型目录>" \
+  --source "<历史任务目录 1>" "<历史任务目录 2>" \
+  --out outputs/longform_speed_ab \
+  --runs 3
+```
+
+中文长文质量对照：
+
+```bash
+python tools/validate_longform_quality.py \
+  --baseline-ref fa49a94 \
+  --model "<本地模型目录>" \
+  --reference-task "<包含参考音频的任务目录>" \
+  --out outputs/longform_ab \
+  --runs 3
+```
+
+通用 TTS 性能基准：
+
+```bash
+python tools/benchmark_tts.py --model "<本地模型目录>" --device cuda:0 --runs 3 --output outputs/benchmark.json
+```
+
+更多说明见 [`docs/longform-speed.md`](docs/longform-speed.md)、[`docs/zh-longform-quality.md`](docs/zh-longform-quality.md) 和 [`docs/generation_quality.md`](docs/generation_quality.md)。
+
+---
+
+## Project Structure · 项目目录结构
+
+```text
+.
+├── qwen_tts/
+│   ├── cli/
+│   │   ├── demo.py                 # 上游英文/通用 Gradio 示例
+│   │   ├── demo_cn.py              # 中文 Voice Studio
+│   │   ├── reference_memory.py     # 参考音频记忆
+│   │   └── webui_cn.css            # 中文工作台样式
+│   ├── jobs/
+│   │   ├── manager.py              # 父进程任务调度与 worker 监控
+│   │   ├── worker.py               # 隔离推理 worker
+│   │   ├── store.py                # 任务清单与文件落盘
+│   │   ├── protocol.py             # 父子进程协议
+│   │   ├── quality.py              # 质量检查、EOS 与生成参数
+│   │   ├── audio_io.py             # WAV 读写、试听转换与拼接
+│   │   ├── prompt_io.py            # .pt 音色文件读写
+│   │   └── longform_speed.py       # 实验性长文调度
+│   ├── inference/                  # Qwen3-TTS 模型封装
+│   ├── core/                       # 上游模型与 tokenizer 实现
+│   ├── text_utils.py               # 分句与长句切分
+│   ├── text_normalize.py           # 中文数字规范朗读
+│   ├── loudness.py                 # RMS 音量均衡
+│   └── runtime.py                  # dtype / attention 选择
+├── tests/                          # pytest 自动测试（含假 worker）
+├── tools/                          # 本地基准与听检工具
+├── docs/                           # 质量、长文和截图文档
+├── assets/                         # 上游附带资源
+├── finetuning/                     # 上游微调代码
+├── examples/                       # 上游使用示例
+├── start_webui.py                  # 推荐启动器
+├── start_webui_cn.bat              # Windows 启动脚本
+├── pyproject.toml                  # 包元数据与依赖
+├── .env.example                    # 配置变量示例
+├── LICENSE                         # Apache-2.0（仓库默认）
+├── LICENSE-0BSD                    # 0BSD（仅列出的原创独立文件）
+├── LICENSING.md                    # 许可证范围说明
+└── NOTICE                          # 上游归属与修改说明
+```
+
+以下目录是运行时产物，默认被 `.gitignore` 忽略：
+
+```text
+outputs/                 # 任务、成品、试听与基准输出
+models/                  # 本地下载的模型（如使用）
+.venv/                   # 虚拟环境
+```
+
+---
+
+## Development & Contributing · 开发与贡献
+
+### 本地开发
+
+```bash
+python -m pip install -e ".[dev]"
+python -m pytest tests -q
+```
+
+当前测试套件在 Python 3.12.8、PyTorch 2.6.0+cu124、Gradio 5.50.0 下通过 **304 项测试**（验证日期：2026-12-26）。测试大量使用 `tests/fake_worker.py` 模拟推理进程，因此不要求每次都加载真实模型；真实音频质量仍需要人工试听。
+
+### 提交 Issue
+
+请使用 GitHub Issues 并尽量附上：
+
+- 操作系统、Python、PyTorch、Gradio、Transformers 版本
+- 模型 id 或本地模型类型（不要粘贴私人模型路径）
+- 复现步骤、预期结果与实际结果
+- 脱敏后的日志或错误堆栈
+- 问题发生在 WebUI、任务管理、音频质量还是安装阶段
+
+### 提交 Pull Request
+
+1. 从 `main` 创建主题分支；
+2. 保持改动聚焦，不顺手重构无关模块；
+3. 为新行为补充测试，尤其是任务状态、续接、分段和质量检查；
+4. 运行 `python -m pytest tests -q`；
+5. 在 PR 描述中说明动机、行为变化、测试方式和是否影响旧任务兼容性；
+6. 涉及界面变化的，附上脱敏后的截图或短说明。
+
+更多约定见 [`CONTRIBUTING.md`](CONTRIBUTING.md)。安全问题请不要公开提交 Issue，按 [`SECURITY.md`](SECURITY.md) 处理。
+
+### 上游代码与 Python API
+
+本仓库保留了上游 `qwen_tts` 的模型封装、推理 API、示例和微调代码。若你需要使用 `Qwen3TTSModel` 直接进行 CustomVoice、VoiceDesign、VoiceClone 或 tokenizer 编解码，请参考上游仓库的 [Python API 文档](https://github.com/QwenLM/Qwen3-TTS#python-package-usage)；本 README 重点说明中文 Voice Studio 的部署与工作流。
+
+---
+
+## License · 许可证
+
+本仓库采用**分层许可证**，不能把整个仓库简单标记为 0BSD：
+
+- **仓库默认：Apache License 2.0。** 上游 Qwen3-TTS 代码、模型封装、微调代码以及带 `SPDX-License-Identifier: Apache-2.0` 或 Alibaba Qwen 版权声明的文件，继续遵循 [`LICENSE`](LICENSE) 和 [`NOTICE`](NOTICE)。
+- **部分原创独立文件：0BSD。** 仅限 [`LICENSING.md`](LICENSING.md) 明确列出的文件，例如启动器、中文界面样式、参考音频记忆、运行时选择、长文调度和本地验证工具，遵循 [`LICENSE-0BSD`](LICENSE-0BSD)。
+- **模型权重：** 不随本仓库分发，使用条款以对应模型仓库发布的信息为准。
+
+之所以不把根 `LICENSE` 替换为 0BSD，是因为本项目是 Qwen3-TTS 的衍生作品，上游代码的 Apache-2.0 授权不能被项目维护者单方面改写。0BSD 只适用于可以合法由本项目作者许可的原创独立部分。完整范围见 [`LICENSING.md`](LICENSING.md)。
+
+---
+
+## Acknowledgements · 致谢
+
+- **[Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS)**：本项目的上游基础，感谢 Alibaba Qwen Team 开源的模型实现、推理代码、示例与微调工具。
+- **Qwen3-TTS Technical Report**：模型方法与应用背景请引用原论文：
+
+  ```bibtex
+  @article{Qwen3-TTS,
+    title={Qwen3-TTS Technical Report},
+    author={Hangrui Hu and Xinfa Zhu and Ting He and Dake Guo and Bin Zhang and Xiong Wang and Zhifang Guo and Ziyue Jiang and Hongkun Hao and Zishan Guo and Xinyu Zhang and Pei Zhang and Baosong Yang and Jin Xu and Jingren Zhou and Junyang Lin},
+    journal={arXiv preprint arXiv:2601.15621},
+    year={2026}
+  }
+  ```
+
+- **[Gradio](https://www.gradio.app/)**：本地 Web 界面与队列。
+- **[PyTorch](https://pytorch.org/)**、**[Transformers](https://huggingface.co/docs/transformers)**、**[Accelerate](https://huggingface.co/docs/accelerate)**：模型加载与推理运行时。
+- **[NumPy](https://numpy.org/)**、**[librosa](https://librosa.org/)**、**[SoundFile](https://python-soundfile.readthedocs.io/)**：音频处理。
+- **pytest**：自动测试。
+
+完整的第三方版权与许可证信息以其各自发行包中的声明为准；本仓库的 [`NOTICE`](NOTICE) 仅说明本项目与上游 Qwen3-TTS 的关系。

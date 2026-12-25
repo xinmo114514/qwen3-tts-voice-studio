@@ -15,6 +15,8 @@
 # limitations under the License.
 import base64
 import io
+import threading
+import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple, Union
@@ -71,6 +73,11 @@ class Qwen3TTSModel:
         self.model = model
         self.processor = processor
         self.generate_defaults = generate_defaults or {}
+
+        # The talker writes shared state (``self.rope_deltas``) during
+        # generation and GenerationMixin is not thread-safe: serialize all
+        # generation calls on this model instance.
+        self._gen_lock = threading.Lock()
 
         self.device = getattr(model, "device", None)
         if self.device is None:
@@ -206,8 +213,13 @@ class Qwen3TTSModel:
 
     def _load_audio_to_np(self, x: str) -> Tuple[np.ndarray, int]:
         if self._is_url(x):
-            with urllib.request.urlopen(x) as resp:
-                audio_bytes = resp.read()
+            try:
+                with urllib.request.urlopen(x, timeout=10) as resp:
+                    audio_bytes = resp.read()
+            except urllib.error.HTTPError as e:
+                raise ValueError(f"下载音频 URL 失败（HTTP {e.code}）: {x[:80]!r}") from e
+            except OSError as e:
+                raise ValueError(f"下载音频 URL 失败（超时或网络不可用）: {x[:80]!r}") from e
             with io.BytesIO(audio_bytes) as f:
                 audio, sr = sf.read(f, dtype="float32", always_2d=False)
         elif self._is_probably_base64(x):
@@ -321,12 +333,12 @@ class Qwen3TTSModel:
             top_k=50,
             top_p=1.0,
             temperature=0.9,
-            repetition_penalty=1.05,
+            repetition_penalty=1.3,
             subtalker_dosample=True,
             subtalker_top_k=50,
             subtalker_top_p=1.0,
             subtalker_temperature=0.9,
-            max_new_tokens=2048,
+            max_new_tokens=4096,
         )
 
         def pick(name: str, user_val: Any) -> Any:
@@ -554,6 +566,8 @@ class Qwen3TTSModel:
             )
         
         texts = self._ensure_list(text)
+        if not texts or any(not isinstance(t, str) or not t.strip() for t in texts):
+            raise ValueError("text must be a non-empty string or a non-empty list of strings.")
         languages = self._ensure_list(language) if isinstance(language, list) else ([language] * len(texts) if language is not None else ["Auto"] * len(texts))
         if len(languages) == 1 and len(texts) > 1:
             languages = languages * len(texts)
@@ -600,14 +614,17 @@ class Qwen3TTSModel:
 
         gen_kwargs = self._merge_generate_kwargs(**kwargs)
 
-        talker_codes_list, _ = self.model.generate(
-            input_ids=input_ids,
-            ref_ids=ref_ids,
-            voice_clone_prompt=voice_clone_prompt_dict,
-            languages=languages,
-            non_streaming_mode=non_streaming_mode,
-            **gen_kwargs,
-        )
+        # Generation writes shared state on the talker (``self.rope_deltas``)
+        # and is not thread-safe: serialize concurrent requests.
+        with self._gen_lock:
+            talker_codes_list, _ = self.model.generate(
+                input_ids=input_ids,
+                ref_ids=ref_ids,
+                voice_clone_prompt=voice_clone_prompt_dict,
+                languages=languages,
+                non_streaming_mode=non_streaming_mode,
+                **gen_kwargs,
+            )
 
         codes_for_decode = []
         for i, codes in enumerate(talker_codes_list):
@@ -692,8 +709,14 @@ class Qwen3TTSModel:
             )
         
         texts = self._ensure_list(text)
+        if not texts or any(not isinstance(t, str) or not t.strip() for t in texts):
+            raise ValueError("text must be a non-empty string or a non-empty list of strings.")
         languages = self._ensure_list(language) if isinstance(language, list) else ([language] * len(texts) if language is not None else ["Auto"] * len(texts))
-        instructs = self._ensure_list(instruct)
+        # ``None`` means "no instruction"; normalise before validating so a
+        # caller that explicitly opts out is not rejected.
+        instructs = ["" if i is None else i for i in self._ensure_list(instruct)]
+        if not instructs or any(not isinstance(i, str) for i in instructs):
+            raise ValueError("instruct must be a non-empty string or a non-empty list of strings.")
 
         if len(languages) == 1 and len(texts) > 1:
             languages = languages * len(texts)
@@ -716,13 +739,16 @@ class Qwen3TTSModel:
 
         gen_kwargs = self._merge_generate_kwargs(**kwargs)
 
-        talker_codes_list, _ = self.model.generate(
-            input_ids=input_ids,
-            instruct_ids=instruct_ids,
-            languages=languages,
-            non_streaming_mode=non_streaming_mode,
-            **gen_kwargs,
-        )
+        # Generation writes shared state on the talker (``self.rope_deltas``)
+        # and is not thread-safe: serialize concurrent requests.
+        with self._gen_lock:
+            talker_codes_list, _ = self.model.generate(
+                input_ids=input_ids,
+                instruct_ids=instruct_ids,
+                languages=languages,
+                non_streaming_mode=non_streaming_mode,
+                **gen_kwargs,
+            )
 
         wavs, fs = self.model.speech_tokenizer.decode([{"audio_codes": c} for c in talker_codes_list])
         return wavs, fs
@@ -794,6 +820,8 @@ class Qwen3TTSModel:
             )
 
         texts = self._ensure_list(text)
+        if not texts or any(not isinstance(t, str) or not t.strip() for t in texts):
+            raise ValueError("text must be a non-empty string or a non-empty list of strings.")
         languages = self._ensure_list(language) if isinstance(language, list) else ([language] * len(texts) if language is not None else ["Auto"] * len(texts))
         speakers = self._ensure_list(speaker)
         if self.model.tts_model_size in "0b6": # for 0b6 model, instruct is not supported
@@ -826,14 +854,17 @@ class Qwen3TTSModel:
 
         gen_kwargs = self._merge_generate_kwargs(**kwargs)
 
-        talker_codes_list, _ = self.model.generate(
-            input_ids=input_ids,
-            instruct_ids=instruct_ids,
-            languages=languages,
-            speakers=speakers,
-            non_streaming_mode=non_streaming_mode,
-            **gen_kwargs,
-        )
+        # Generation writes shared state on the talker (``self.rope_deltas``)
+        # and is not thread-safe: serialize concurrent requests.
+        with self._gen_lock:
+            talker_codes_list, _ = self.model.generate(
+                input_ids=input_ids,
+                instruct_ids=instruct_ids,
+                languages=languages,
+                speakers=speakers,
+                non_streaming_mode=non_streaming_mode,
+                **gen_kwargs,
+            )
 
         wavs, fs = self.model.speech_tokenizer.decode([{"audio_codes": c} for c in talker_codes_list])
         return wavs, fs

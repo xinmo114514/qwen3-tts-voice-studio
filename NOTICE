@@ -1,0 +1,18 @@
+Qwen3-TTS Voice Studio
+Copyright (c) 2026 xinmo114514
+
+This repository is a modified fork of Qwen3-TTS:
+  https://github.com/QwenLM/Qwen3-TTS
+  Copyright 2026 The Alibaba Qwen team
+  Licensed under the Apache License, Version 2.0
+
+Modifications include a Chinese-language Gradio studio, resumable long-form
+voice-cloning jobs with an isolated inference worker, text normalization for
+Mandarin numerals, conservative audio-quality checks, optional RMS loudness
+levelling, and tools for local quality and performance validation.
+
+The original Qwen3-TTS name, model names, and third-party marks remain the
+property of their respective owners. Model weights are not included in this
+repository.
+
+See LICENSE, LICENSE-0BSD, and LICENSING.md for the applicable license terms.

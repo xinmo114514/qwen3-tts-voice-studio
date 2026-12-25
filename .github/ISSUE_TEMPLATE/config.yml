@@ -1,11 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: 🚀 Feature Request
-    url: https://github.com/QwenLM/Qwen3-TTS/discussions/categories/polls
-    about: Create a poll and see if others are interested in a new feature as well
-  - name: 🙏 Question
-    url: https://github.com/QwenLM/Qwen3-TTS/discussions/categories/q-a
-    about: Quick question, what/when/where/why/how ...
-  - name: 💬 General Discussion
-    url: https://github.com/QwenLM/Qwen3-TTS/discussions/categories/general
-    about: Discuss in general
+  - name: Upstream Qwen3-TTS
+    url: https://github.com/QwenLM/Qwen3-TTS
+    about: 上游模型、论文和通用 Python API 相关问题
+  - name: Security report
+    url: https://github.com/xinmo114514/qwen3-tts-voice-studio/security/advisories/new
+    about: 请通过私密渠道报告安全漏洞，不要公开提交 Issue

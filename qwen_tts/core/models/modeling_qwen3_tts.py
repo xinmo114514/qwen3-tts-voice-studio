@@ -28,6 +28,12 @@ from torch.nn import functional as F
 from transformers.activations import ACT2FN
 from transformers.cache_utils import Cache, DynamicCache
 from transformers.generation import GenerationMixin
+from transformers.generation.logits_process import (
+    LogitsProcessorList,
+    TemperatureLogitsWarper,
+    TopKLogitsWarper,
+    TopPLogitsWarper,
+)
 from transformers.integrations import use_kernel_forward_from_hub
 from transformers.masking_utils import (create_causal_mask,
                                         create_sliding_window_causal_mask)
@@ -1311,6 +1317,78 @@ class Qwen3TTSTalkerCodePredictorModelForConditionalGeneration(Qwen3TTSPreTraine
             generation_steps=generation_steps + 1,
         )
 
+    @torch.inference_mode()
+    def generate_codebooks(
+        self,
+        inputs_embeds: torch.Tensor,
+        *,
+        do_sample: bool,
+        top_k: int,
+        top_p: float,
+        temperature: float,
+    ) -> torch.LongTensor:
+        """Generate residual codebooks with one cache and no nested HF generate loop."""
+        batch_size, prefill_length, _ = inputs_embeds.shape
+        device = inputs_embeds.device
+        steps = self.config.num_code_groups - 1
+        if steps <= 0:
+            return torch.empty((batch_size, 0), device=device, dtype=torch.long)
+
+        processors = LogitsProcessorList()
+        if do_sample:
+            if temperature != 1.0:
+                processors.append(TemperatureLogitsWarper(float(temperature)))
+            if top_k and top_k > 0:
+                processors.append(TopKLogitsWarper(min(int(top_k), self.config.vocab_size)))
+            if top_p < 1.0:
+                processors.append(TopPLogitsWarper(float(top_p)))
+
+        cache = DynamicCache()
+        positions = torch.arange(prefill_length + steps, device=device)
+        generated = torch.empty((batch_size, steps), device=device, dtype=torch.long)
+        current_embeds = inputs_embeds
+
+        for step in range(steps):
+            if step == 0:
+                cache_position = positions[:prefill_length]
+                current_mask = None
+            else:
+                position = prefill_length + step - 1
+                cache_position = positions[position:position + 1]
+                # A single decode query has no future KV entries, so the
+                # all-ones 2D mask is redundant and forces mask rebuilding.
+                current_mask = None
+
+            outputs = self.model(
+                input_ids=None,
+                attention_mask=current_mask,
+                position_ids=None,
+                past_key_values=cache,
+                inputs_embeds=self.small_to_mtp_projection(current_embeds),
+                use_cache=True,
+                output_attentions=False,
+                output_hidden_states=False,
+                cache_position=cache_position,
+            )
+            logits = self.lm_head[step](outputs.last_hidden_state[:, -1, :])
+            if logits.dtype in (torch.float16, torch.bfloat16):
+                if not bool(torch.isfinite(logits).all()):
+                    raise FloatingPointError(
+                        f"sub-talker codebook {step} produced non-finite logits ({logits.dtype}); "
+                        "use --dtype float32 for this checkpoint/GPU"
+                    )
+            generated_prefix = generated[:, :step]
+            scores = processors(generated_prefix, logits) if processors else logits
+            if do_sample:
+                next_token = torch.multinomial(torch.softmax(scores, dim=-1, dtype=torch.float32), 1)
+            else:
+                next_token = torch.argmax(scores, dim=-1, keepdim=True)
+            generated[:, step:step + 1] = next_token
+            if step + 1 < steps:
+                current_embeds = self.model.get_input_embeddings()[step](next_token)
+
+        return generated
+
     def _update_model_kwargs_for_generation(self, outputs, model_kwargs, is_encoder_decoder=False, num_new_tokens=1):
         model_kwargs = super()._update_model_kwargs_for_generation(
             outputs, model_kwargs, is_encoder_decoder, num_new_tokens
@@ -1668,20 +1746,30 @@ class Qwen3TTSTalkerForConditionalGeneration(Qwen3TTSTalkerTextPreTrainedModel, 
         # Generate
         else:
             last_id_hidden = self.get_input_embeddings()(input_ids)
-            predictor_result = self.code_predictor.generate(
-                inputs_embeds=torch.cat((past_hidden, last_id_hidden), dim=1),
-                max_new_tokens=self.config.num_code_groups - 1,
-                do_sample=subtalker_dosample,
-                top_p=subtalker_top_p,
-                top_k=subtalker_top_k,
-                temperature=subtalker_temperature,
-                output_hidden_states=True,
-                return_dict_in_generate=True,
-            )
-            codec_ids = torch.cat((input_ids, predictor_result.sequences), dim=-1)
+            predictor_inputs = torch.cat((past_hidden, last_id_hidden), dim=1)
+            if os.environ.get("QWEN_TTS_LEGACY_SUBTALKER", "0") == "1":
+                predictor_sequences = self.code_predictor.generate(
+                    inputs_embeds=predictor_inputs,
+                    max_new_tokens=self.config.num_code_groups - 1,
+                    do_sample=subtalker_dosample,
+                    top_p=subtalker_top_p,
+                    top_k=subtalker_top_k,
+                    temperature=subtalker_temperature,
+                    output_hidden_states=True,
+                    return_dict_in_generate=True,
+                ).sequences
+            else:
+                predictor_sequences = self.code_predictor.generate_codebooks(
+                    inputs_embeds=predictor_inputs,
+                    do_sample=bool(subtalker_dosample),
+                    top_p=float(subtalker_top_p),
+                    top_k=int(subtalker_top_k),
+                    temperature=float(subtalker_temperature),
+                )
+            codec_ids = torch.cat((input_ids, predictor_sequences), dim=-1)
             codec_hiddens = torch.cat(
                 [last_id_hidden]
-                + [self.code_predictor.get_input_embeddings()[i](predictor_result.sequences[..., i:i+1]) for i in range(self.config.num_code_groups - 1)],
+                + [self.code_predictor.get_input_embeddings()[i](predictor_sequences[..., i:i+1]) for i in range(self.config.num_code_groups - 1)],
                 dim=1,
             )
             inputs_embeds = codec_hiddens.sum(1, keepdim=True)
@@ -1693,7 +1781,7 @@ class Qwen3TTSTalkerForConditionalGeneration(Qwen3TTSTalkerTextPreTrainedModel, 
         if attention_mask is not None:
             if (
                 cache_position is None
-                or (cache_position is not None and cache_position[0] == 0)
+                or generation_step == -1
                 or self.rope_deltas is None
             ):
                 delta0 = (1 - attention_mask).sum(dim=-1).unsqueeze(1)
@@ -1891,12 +1979,19 @@ class Qwen3TTSForConditionalGeneration(Qwen3TTSPreTrainedModel, GenerationMixin)
         if not local_files_only and not os.path.isdir(pretrained_model_name_or_path):
             download_cache_dir = kwargs.get("cache_dir", cache_dir)
             download_revision = kwargs.get("revision", revision)
-            download_weights_from_hf_specific(
-                pretrained_model_name_or_path,
-                cache_dir=download_cache_dir,
-                allow_patterns=["speech_tokenizer/*"],
-                revision=download_revision,
-            )
+            try:
+                download_weights_from_hf_specific(
+                    pretrained_model_name_or_path,
+                    cache_dir=download_cache_dir,
+                    allow_patterns=["speech_tokenizer/*"],
+                    revision=download_revision,
+                )
+            except Exception as e:
+                raise RuntimeError(
+                    f"下载 {pretrained_model_name_or_path} 的 speech_tokenizer 失败: {e}\n"
+                    "请检查网络连接，或配置镜像（如 HF_ENDPOINT=https://hf-mirror.com），"
+                    "或设置 HF_HUB_OFFLINE=1 使用本地缓存。"
+                ) from e
         speech_tokenizer_path = cached_file(
             pretrained_model_name_or_path,
             "speech_tokenizer/config.json",
@@ -1931,8 +2026,12 @@ class Qwen3TTSForConditionalGeneration(Qwen3TTSPreTrainedModel, GenerationMixin)
             token=kwargs.pop("use_auth_token", None),
             revision=kwargs.pop("revision", None),
         )
-        with open(generate_config_path, "r", encoding="utf-8") as f:
-            generate_config = json.load(f)
+        if generate_config_path is None:
+            # 部分模型目录没有 generation_config.json：回退到内置默认生成参数。
+            generate_config = {}
+        else:
+            with open(generate_config_path, "r", encoding="utf-8") as f:
+                generate_config = json.load(f)
         model.load_generate_config(generate_config)
 
         return model
@@ -2061,9 +2160,28 @@ class Qwen3TTSForConditionalGeneration(Qwen3TTSPreTrainedModel, GenerationMixin)
                 for i in range(self.config.talker_config.vocab_size - 1024, self.config.talker_config.vocab_size)
                 if i not in (self.config.talker_config.codec_eos_token_id,)
             ],
-            "output_hidden_states": getattr(kwargs, "output_hidden_states", True),
-            "return_dict_in_generate": getattr(kwargs, "return_dict_in_generate", True)
+            "output_hidden_states": True,
+            "return_dict_in_generate": True,
         }
+        # Forward any caller-supplied generate() kwargs (e.g. logits_processor,
+        # early_stopping). The two keys below are force-set to True afterwards:
+        # the downstream code always reads ``talker_result.hidden_states`` /
+        # ``.sequences``.
+        talker_kwargs.update(kwargs)
+        talker_kwargs["output_hidden_states"] = True
+        talker_kwargs["return_dict_in_generate"] = True
+
+        # Beam search expands the batch dimension by the beam count, but the
+        # code below indexes the talker output as if there were exactly one
+        # sequence per input. Reject it rather than returning mismatched audio.
+        for _beam_key in ("num_beams", "num_beam_groups", "num_return_sequences"):
+            _beam_val = talker_kwargs.get(_beam_key)
+            if _beam_val is not None and _beam_val > 1:
+                raise ValueError(
+                    f"generate() does not support {_beam_key}={_beam_val}: the talker output is "
+                    "indexed per input text, so beam search would misalign the generated audio. "
+                    "Use sampling (do_sample=True) or greedy decoding instead."
+                )
         
         talker_input_embeds = [[] for _ in range(len(input_ids))]
 
@@ -2085,7 +2203,7 @@ class Qwen3TTSForConditionalGeneration(Qwen3TTSPreTrainedModel, GenerationMixin)
             speakers = [None] * len(input_ids)
         for index, (input_id, language, speaker) in enumerate(zip(input_ids, languages, speakers)):
             if voice_clone_spk_embeds is None:
-                if speaker == "" or speaker == None: # Instruct create speaker
+                if speaker == "" or speaker is None:  # Instruct create speaker
                     speaker_embed = None
                 else:
                     if speaker.lower() not in self.config.talker_config.spk_id:
